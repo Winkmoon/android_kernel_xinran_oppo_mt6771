@@ -1,0 +1,1117 @@
+/*
+ * OPPO R15 (PACT00 / oppo6771_17197) board hardware
+ *
+ * Values are taken from the stock Android 10 DTBO and the Android 9
+ * oppo6771_17197 reference DTS, but use the Android 11 OPLUS compatibles
+ * and pinmux syntax required by this kernel.
+ */
+
+&odm {
+#include "mediatek/bat_setting/oppo_17197_mt6771_battery_prop_ext.dtsi"
+
+	oplus_charger: oplus_charger {
+		compatible = "mediatek,oplus-charger";
+		pinctrl-names = "default", "charger_gpio_as_output_low",
+			"charger_gpio_as_output_high", "ship_sleep",
+			"ship_active", "shortc_active";
+		pinctrl-0 = <&charger_pins_default>;
+		pinctrl-1 = <&charger_pins_eint_output0>;
+		pinctrl-2 = <&charger_pins_eint_output1>;
+		pinctrl-3 = <&ship_sleep_gpio>;
+		pinctrl-4 = <&ship_active_gpio>;
+		pinctrl-5 = <&shortc_active_gpio>;
+
+		qcom,input_current_charger_ma = <2000>;
+		qcom,input_current_cdp_ma = <1500>;
+		qcom,input_current_usb_ma = <500>;
+		qcom,input_current_led_ma = <1200>;
+		qcom,input_current_led_ma_forcmcc = <500>;
+		qcom,input_current_camera_ma = <1200>;
+		qcom,input_current_calling_ma = <1500>;
+
+		qcom,iterm_disabled = <0>;
+		qcom,iterm_ma = <172>;
+		qcom,recharge-mv = <100>;
+
+		qcom,batt_capacity_mah = <3450>;
+
+		qcom,removed_bat_decidegc = <190>;
+
+		qcom,cold_bat_decidegc = <30>;
+		qcom,temp_cold_vfloat_mv = <3980>;
+		qcom,temp_cold_fastchg_current_ma = <364>;
+
+		qcom,little_cold_bat_decidegc = <0>;
+		qcom,temp_little_cold_vfloat_mv = <4385>;
+		qcom,temp_little_cold_fastchg_current_ma_high = <1620>;
+		qcom,temp_little_cold_fastchg_current_ma_low = <950>;
+		qcom,temp_little_cold_fastchg_current_ma = <517>;
+
+		qcom,cool_bat_decidegc = <50>;
+		qcom,temp_cool_vfloat_mv = <4385>;
+		qcom,temp_cool_fastchg_current_ma_high = <2100>;
+		qcom,temp_cool_fastchg_current_ma_low = <1620>;
+
+		qcom,little_cool_bat_decidegc = <120>;
+		qcom,temp_little_cool_vfloat_mv = <4385>;
+		qcom,temp_little_cool_fastchg_current_ma = <2100>;
+
+		qcom,normal_bat_decidegc = <160>;
+		qcom,temp_normal_fastchg_current_ma = <2100>;
+		qcom,temp_normal_vfloat_mv = <4385>;
+
+		qcom,warm_bat_decidegc = <480>;
+		qcom,temp_warm_vfloat_mv = <4130>;
+		qcom,temp_warm_fastchg_current_ma = <950>;
+
+		qcom,hot_bat_decidegc = <530>;
+
+		qcom,non_standard_vfloat_mv = <3980>;
+		qcom,non_standard_fastchg_current_ma = <512>;
+
+		qcom,short_c_bat_cv_mv = <4330>;
+		qcom,short_c_bat_vfloat_mv = <3800>;
+		qcom,short_c_bat_fastchg_current_ma = <512>;
+		qcom,short_c_bat_vfloat_sw_limit = <3750>;
+
+		qcom,cold_vfloat_sw_limit = <3930>;
+		qcom,little_cold_vfloat_sw_limit = <4335>;
+		qcom,cool_vfloat_sw_limit = <4335>;
+		qcom,little_cool_vfloat_sw_limit = <4335>;
+		qcom,normal_vfloat_sw_limit = <4335>;
+		qcom,warm_vfloat_sw_limit = <4080>;
+		qcom,non_standard_vfloat_sw_limit = <3930>;
+
+		qcom,max_chg_time_sec = <36000>;
+		qcom,charger_hv_thr = <5800>;
+		qcom,charger_lv_thr = <3400>;
+		qcom,vbatt_full_thr = <4400>;
+		qcom,vbatt_hv_thr = <4500>;
+
+		qcom,vfloat_step_mv = <16>;
+		qcom,non_standard_vfloat_over_sw_limit = <3980>;
+		qcom,cold_vfloat_over_sw_limit = <3980>;
+		qcom,little_cold_vfloat_over_sw_limit = <4390>;
+		qcom,cool_vfloat_over_sw_limit = <4390>;
+		qcom,little_cool_vfloat_over_sw_limit = <4390>;
+		qcom,normal_vfloat_over_sw_limit = <4390>;
+		qcom,warm_vfloat_over_sw_limit = <4130>;
+
+		qcom,vbatt_power_off = <3300>;
+		qcom,vbatt_soc_1 = <3410>;
+		qcom,vooc_project = <1>;
+		qcom,vbatt_num = <1>;
+
+		qcom,normal_vterm_hw_inc = <18>;
+		qcom,non_normal_vterm_hw_inc = <18>;
+
+		qcom,ff1_normal_fastchg_ma = <1024>;
+		qcom,ffc2_normal_fastchg_ma = <710>;
+		qcom,ffc2_temp_warm_decidegc = <350>;
+		qcom,ffc2_warm_fastchg_ma = <770>;
+		qcom,ffc2_temp_high_decidegc = <400>;
+		qcom,ffc2_temp_low_decidegc = <160>;
+		qcom,ffc2_exit_step_ma = <100>;
+
+		qcom,ffc_normal_vfloat_sw_limit = <4430>;
+		qcom,ffc_temp_normal_vfloat_mv = <4500>;
+		qcom,ffc_normal_vfloat_over_sw_limit = <4500>;
+
+		qcom,default_iterm_ma = <172>;
+		qcom,default_temp_normal_fastchg_current_ma = <2100>;
+		qcom,default_normal_vfloat_sw_limit = <4335>;
+		qcom,default_temp_normal_vfloat_mv = <4385>;
+		qcom,default_normal_vfloat_over_sw_limit = <4390>;
+
+		qcom,check_batt_full_by_sw;
+		qcom,external_gauge;
+		qcom,chg_ctrl_by_calling;
+		qcom,chg_ctrl_by_lcd;
+		qcom,chg_ctrl_by_camera;
+		qcom,sw_vfloat_over_protect_enable;
+
+		qcom,chargerid_switch-gpio = <&pio 9 0x00>;
+		qcom,ship-gpio = <&pio 152 0x00>;
+		qcom,shortc-gpio = <&pio 23 0x00>;
+	};
+};
+
+&pio {
+	charger_pins_default: eint0default {
+	};
+	charger_pins_eint_output0: charger_gpio_as_output_low {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO9__FUNC_GPIO9>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+	charger_pins_eint_output1: charger_gpio_as_output_high {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO9__FUNC_GPIO9>;
+			slew-rate = <1>;
+			output-high;
+		};
+	};
+	ship_sleep_gpio: ship_sleep {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO152__FUNC_GPIO152>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+	ship_active_gpio: ship_active {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO152__FUNC_GPIO152>;
+			slew-rate = <1>;
+			output-high;
+		};
+	};
+	shortc_active_gpio: shortc_active {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO23__FUNC_GPIO23>;
+			input-enable;
+			slew-rate = <0>;
+			bias-pull-up;
+		};
+	};
+};
+
+/* Touch panel: Synaptics S3706 and Goodix GT9286 share I2C0/IRQ1/RST42. */
+&i2c0 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	synaptics17081@20 {
+		compatible = "synaptics-s3706";
+		reg = <0x20>;
+		chip-name = "S3706";
+		interrupt-parent = <&pio>;
+		interrupts = <1 0x2008 1 0>;
+		enable2v8_gpio = <&pio 90 0>;
+		irq-gpio = <&pio 1 0x2008>;
+		reset-gpio = <&pio 42 0>;
+		pinctrl-names = "default";
+		touchpanel,default_hor_area = <7>;
+		touchpanel,max-num-support = <10>;
+		touchpanel,tx-rx-num = <16 33>;
+		touchpanel,panel-coords = <1080 2280>;
+		touchpanel,display-coords = <1080 2280>;
+		touchpanel,elimination-range = <20 200 200>;
+		black_gesture_support;
+		edge_limit_support;
+		charger_pump_support;
+		fw_update_app_support;
+		game_switch_support;
+		smart_gesture_support;
+		touchpanel,button-type = <4>;
+		touchpanel.button-TRx = <0 0>;
+	};
+
+	touchpanel_gt9286@14 {
+		compatible = "Goodix-gt9286";
+		reg = <0x14>;
+		chip-name = "GT9286";
+		interrupt-parent = <&pio>;
+		interrupts = <1 0x2002 1 0>;
+		enable2v8_gpio = <&pio 90 0>;
+		irq-gpio = <&pio 1 0x2002>;
+		reset-gpio = <&pio 42 0>;
+		pinctrl-names = "default";
+		touchpanel,default_hor_area = <7>;
+		touchpanel,max-num-support = <10>;
+		touchpanel,tx-rx-num = <16 33>;
+		touchpanel,panel-coords = <1080 2280>;
+		touchpanel,display-coords = <1080 2280>;
+		register-is-16bit;
+		edge_limit_support;
+		charger_pump_support;
+		fw_update_app_support;
+		black_gesture_support;
+		smart_gesture_support;
+		esd_handle_support;
+		game_switch_support;
+		touchpanel,button-type = <4 0x00>;
+		read_cfg_group_from_dts;
+		goodix,gtp_cfg_group = /bits/ 8 <0x12 0x38 0x04 0xE8 0x08 0x3A 0x7D 0x00 0xA8 0xE2 0x0E 0x8C 0x50 0x32 0x50 0x12 0x11 0x0C
+			0x20 0x00 0xFF 0x80 0x82 0xDC 0x4A 0x0F 0x03 0x75 0x1E 0x3C 0x00 0x33 0x00 0x41 0x00 0x00
+			0x14 0x14 0x00 0x40 0x50 0x0C 0x02 0x42 0x48 0x00 0x88 0x68 0x21 0x85 0x87 0xDF 0x07 0x38
+			0x7F 0x80 0x6E 0x53 0x24 0x33 0x03 0x64 0xC8 0xC0 0x4A 0x32 0x32 0x03 0x04 0x8A 0x74 0x85
+			0x85 0x81 0x95 0x80 0xA6 0x7F 0xB7 0x7F 0x42 0x4B 0x40 0x00 0x00 0x00 0x00 0x00 0x00 0x00
+			0x00 0x00 0x00 0x0F 0x1E 0x08 0x00 0x46 0x28 0x00 0x00 0x00 0x00 0x53 0x26 0x0B 0x00 0x35
+			0x01 0x73 0x0A 0x32 0xFC 0x9E 0x8C 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x20 0x00 0x00
+			0x00 0x00 0x00 0x00 0x00 0x00 0x00 0xD2 0x27 0x56 0xDF 0x07 0x50 0x32 0x1F 0x1E 0x1B 0x1D
+			0x1C 0x1A 0x19 0x16 0x17 0x14 0x15 0x13 0x12 0x11 0x18 0x0F 0x10 0x0E 0x0D 0x0C 0x0A 0x0B
+			0x08 0x09 0x07 0x06 0x01 0x00 0x02 0x05 0x04 0x03 0x1A 0x18 0x19 0x0A 0x0E 0x0D 0x0C 0x0F
+			0x0B 0x03 0x08 0x09 0x07 0x06 0x04 0x05 0x02 0xFF 0xFF 0xFF 0x6E 0x78 0x00 0x30 0x40 0x83
+			0x00 0x04 0x04 0x63 0xAF 0x1B 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x33 0x00 0x00 0x96 0x88
+			0x14 0x88 0x74 0x65 0x20 0x14 0x14 0x50 0x6E 0x31 0x05 0x64 0x02 0x44 0x00 0x80 0x1E 0x9D
+			0x09 0x13 0x17 0x43 0x01>;
+	};
+
+	/* Digital hall sensors on I2C0. */
+	dhall0-m1120@0f {
+		status = "okay";
+		compatible = "oppo,dhall-m1120";
+		reg = <0x0f>;
+		pinctrl-names = "hall_power_down", "hall_power_up",
+			"hall0_interrupt_input";
+		pinctrl-0 = <&hall_power_down>;
+		pinctrl-1 = <&hall_power_up>;
+		pinctrl-2 = <&hall0_interrupt_input>;
+		interrupt-parent = <&pio>;
+		interrupts = <5 IRQ_TYPE_LEVEL_LOW 5 0>;
+		dhall,irq-gpio = <&pio 5 0x2008>;
+		dhall,id = <0>;
+		hall-power-gpio = <&pio 110 0>;
+		qcom,hall-power-gpio = <&pio 110 0>;
+	};
+
+	dhall1-m1120@0c {
+		status = "okay";
+		compatible = "oppo,dhall-m1120";
+		reg = <0x0c>;
+		pinctrl-names = "hall_power_down", "hall_power_up",
+			"hall1_interrupt_input";
+		pinctrl-0 = <&hall_power_down>;
+		pinctrl-1 = <&hall_power_up>;
+		pinctrl-2 = <&hall1_interrupt_input>;
+		interrupt-parent = <&pio>;
+		interrupts = <6 IRQ_TYPE_LEVEL_LOW 6 0>;
+		dhall,irq-gpio = <&pio 6 0x2008>;
+		dhall,id = <1>;
+		hall-power-gpio = <&pio 110 0>;
+		qcom,hall-power-gpio = <&pio 110 0>;
+	};
+};
+
+&pio {
+	hall_power_up: hall_power_up {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO110__FUNC_GPIO110>;
+			slew-rate = <1>;
+			drive-strength = <2>;
+			output-high;
+			bias-pull-down;
+		};
+	};
+	hall_power_down: hall_power_down {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO110__FUNC_GPIO110>;
+			slew-rate = <1>;
+			drive-strength = <2>;
+			output-low;
+			bias-pull-down;
+		};
+	};
+	hall0_interrupt_input: hall0_interrupt_input {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO6__FUNC_GPIO6>;
+			slew-rate = <0>;
+			drive-strength = <2>;
+			bias-disable;
+		};
+	};
+	hall1_interrupt_input: hall1_interrupt_input {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO5__FUNC_GPIO5>;
+			slew-rate = <0>;
+			drive-strength = <2>;
+			bias-disable;
+		};
+	};
+};
+
+/* LCD bias, LM3697 backlight and TFA9890 smart PA on I2C3. */
+&i2c3 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	i2c_lcd_bias@3e {
+		compatible = "mediatek,i2c_lcd_bias";
+		reg = <0x3e>;
+		status = "okay";
+	};
+
+	i2c_bl_lm3697@36 {
+		compatible = "mediatek,i2c_bl_lm3697";
+		reg = <0x36>;
+		status = "okay";
+	};
+
+	tfa98xx@35 {
+		compatible = "nxp,tfa98xx";
+		reg = <0x35>;
+		status = "okay";
+		pinctrl-names = "tfa98xx_reset_default",
+			"tfa98xx_reset_high", "tfa98xx_reset_low";
+		pinctrl-0 = <&tfa98xxresetdefault>;
+		pinctrl-1 = <&tfa98xxresethigh>;
+		pinctrl-2 = <&tfa98xxresetlow>;
+	};
+};
+
+&pio {
+	tfa98xxresetdefault: tfa98xxrstdefault {
+	};
+	tfa98xxresethigh: tfa98xxrsthigh {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO153__FUNC_GPIO153>;
+			slew-rate = <1>;
+			output-high;
+		};
+	};
+	tfa98xxresetlow: tfa98xxrstlow {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO153__FUNC_GPIO153>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+};
+
+/* Display: R15 panel control GPIOs. */
+&pio {
+	mtkfb_pins_mode_te_gpio: mode_te_gpio {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO44__FUNC_GPIO44>;
+		};
+	};
+	mtkfb_pins_mode_te_te: mode_te_te {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO44__FUNC_DSI_TE>;
+		};
+	};
+	mtkfb_pins_lcm_reset0: lcm_rst_out0_gpio {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO45__FUNC_GPIO45>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+	mtkfb_pins_lcm_reset1: lcm_rst_out1_gpio {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO45__FUNC_GPIO45>;
+			slew-rate = <1>;
+			output-high;
+		};
+	};
+	mtkfb_pins_lcd_vci_en0: lcd_vci_en0_gpio {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO179__FUNC_GPIO179>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+	mtkfb_pins_lcd_vci_en1: lcd_vci_en1_gpio {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO179__FUNC_GPIO179>;
+			slew-rate = <1>;
+			output-high;
+		};
+	};
+	mtkfb_pins_lcd_vpoc_en0: lcd_vpoc_en0_gpio {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO25__FUNC_GPIO25>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+	mtkfb_pins_lcd_vpoc_en1: lcd_vpoc_en1_gpio {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO25__FUNC_GPIO25>;
+			slew-rate = <1>;
+			output-high;
+		};
+	};
+	mtkfb_pins_lcd_mipi_err_en0: lcd_mipi_err_en0_gpio {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO178__FUNC_GPIO178>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+	mtkfb_pins_lcd_mipi_err_en1: lcd_mipi_err_en1_gpio {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO178__FUNC_GPIO178>;
+			slew-rate = <1>;
+			output-high;
+		};
+	};
+	mtkfb_pins_default: default {
+	};
+};
+
+&mtkfb {
+	pinctrl-names = "default", "mode_te_gpio", "mode_te_te",
+		"lcm_rst_out0_gpio", "lcm_rst_out1_gpio",
+		"lcd_vci_en0_gpio", "lcd_vci_en1_gpio",
+		"lcd_vpoc_en0_gpio", "lcd_vpoc_en1_gpio",
+		"lcd_mipi_err_en0_gpio", "lcd_mipi_err_en1_gpio";
+	pinctrl-0 = <&mtkfb_pins_default>;
+	pinctrl-1 = <&mtkfb_pins_mode_te_gpio>;
+	pinctrl-2 = <&mtkfb_pins_mode_te_te>;
+	pinctrl-3 = <&mtkfb_pins_lcm_reset0>;
+	pinctrl-4 = <&mtkfb_pins_lcm_reset1>;
+	pinctrl-5 = <&mtkfb_pins_lcd_vci_en0>;
+	pinctrl-6 = <&mtkfb_pins_lcd_vci_en1>;
+	pinctrl-7 = <&mtkfb_pins_lcd_vpoc_en0>;
+	pinctrl-8 = <&mtkfb_pins_lcd_vpoc_en1>;
+	pinctrl-9 = <&mtkfb_pins_lcd_mipi_err_en0>;
+	pinctrl-10 = <&mtkfb_pins_lcd_mipi_err_en1>;
+	status = "okay";
+};
+
+/* Charger ICs on I2C5 and gauge/VOOC on I2C6. */
+&i2c5 {
+	bq24190-charger@6b {
+		status = "okay";
+		compatible = "oplus,bq24190-charger";
+		reg = <0x6b>;
+	};
+
+	bq25890h-charger@6a {
+		status = "okay";
+		compatible = "oplus,bq25890h-charger";
+		reg = <0x6a>;
+		chip-name = "BQ25890H";
+		interrupt-parent = <&pio>;
+		interrupts = <91 IRQ_TYPE_EDGE_FALLING 91 0>;
+		chg-irq-gpio = <&pio 91 0x2002>;
+	};
+};
+
+&i2c6 {
+	bq27541-battery@55 {
+		status = "okay";
+		compatible = "oplus,bq27541-battery";
+		reg = <0x55 0x00>;
+		qcom,modify-soc-smooth;
+	};
+
+	pic16f_fastcg@25 {
+		status = "okay";
+		compatible = "oplus,pic16f-fastcg";
+		reg = <0x25 0x00>;
+		pinctrl-names = "switch1_act_switch2_act",
+			"switch1_sleep_switch2_sleep",
+			"switch1_act_switch3_act",
+			"switch1_sleep_switch3_sleep",
+			"switch1_act_switch2_sleep",
+			"switch1_sleep_switch2_act",
+			"clock_active", "clock_sleep",
+			"data_active", "data_sleep",
+			"reset_active", "reset_sleep";
+		pinctrl-0 = <&charging_switch1_active>;
+		pinctrl-1 = <&charging_switch1_sleep>;
+		pinctrl-2 = <&charging_switch1_active>;
+		pinctrl-3 = <&charging_switch1_sleep>;
+		pinctrl-4 = <&charging_switch1_active>;
+		pinctrl-5 = <&charging_switch1_sleep>;
+		pinctrl-6 = <&charging_clock_active>;
+		pinctrl-7 = <&charging_clock_sleep>;
+		pinctrl-8 = <&charging_data_active>;
+		pinctrl-9 = <&charging_data_sleep>;
+		pinctrl-10 = <&charging_reset_active>;
+		pinctrl-11 = <&charging_reset_sleep>;
+	};
+
+	n76e_fastcg@52 {
+		status = "okay";
+		compatible = "oplus,n76e-fastcg";
+		reg = <0x52 0x00>;
+		qcom,oppo_batt_4400mv;
+		pinctrl-names = "switch1_act_switch2_act",
+			"switch1_sleep_switch2_sleep",
+			"switch1_act_switch3_act",
+			"switch1_sleep_switch3_sleep",
+			"switch1_act_switch2_sleep",
+			"switch1_sleep_switch2_act",
+			"clock_active", "clock_sleep",
+			"data_active", "data_sleep",
+			"reset_active", "reset_sleep";
+		pinctrl-0 = <&charging_switch1_active>;
+		pinctrl-1 = <&charging_switch1_sleep>;
+		pinctrl-2 = <&charging_switch1_active>;
+		pinctrl-3 = <&charging_switch1_sleep>;
+		pinctrl-4 = <&charging_switch1_active>;
+		pinctrl-5 = <&charging_switch1_sleep>;
+		pinctrl-6 = <&charging_clock_active>;
+		pinctrl-7 = <&charging_clock_sleep>;
+		pinctrl-8 = <&charging_data_active>;
+		pinctrl-9 = <&charging_data_sleep>;
+		pinctrl-10 = <&charging_reset_active>;
+		pinctrl-11 = <&charging_reset_sleep>;
+		qcom,charging_switch1-gpio = <&pio 166 0x00>;
+		qcom,charging_reset-gpio = <&pio 160 0x00>;
+		qcom,charging_clock-gpio = <&pio 13 0x00>;
+		qcom,charging_data-gpio = <&pio 14 0x00>;
+	};
+
+	stm8s_fastcg@26 {
+		status = "okay";
+		compatible = "oplus,stm8s-fastcg";
+		reg = <0x26 0x00>;
+		qcom,vooc-low-temp = <120>;
+		qcom,oppo_batt_4400mv;
+		qcom,vooc_fw_update_newmethod;
+		qcom,vooc-fw-type = <5>;
+		pinctrl-names = "switch1_act_switch2_act",
+			"switch1_sleep_switch2_sleep",
+			"switch1_act_switch3_act",
+			"switch1_sleep_switch3_sleep",
+			"switch1_act_switch2_sleep",
+			"switch1_sleep_switch2_act",
+			"clock_active", "clock_sleep",
+			"data_active", "data_sleep",
+			"reset_active", "reset_sleep";
+		pinctrl-0 = <&charging_switch1_active>;
+		pinctrl-1 = <&charging_switch1_sleep>;
+		pinctrl-2 = <&charging_switch1_active>;
+		pinctrl-3 = <&charging_switch1_sleep>;
+		pinctrl-4 = <&charging_switch1_active>;
+		pinctrl-5 = <&charging_switch1_sleep>;
+		pinctrl-6 = <&charging_clock_active>;
+		pinctrl-7 = <&charging_clock_sleep>;
+		pinctrl-8 = <&charging_data_active>;
+		pinctrl-9 = <&charging_data_sleep>;
+		pinctrl-10 = <&charging_reset_active>;
+		pinctrl-11 = <&charging_reset_sleep>;
+		qcom,charging_switch1-gpio = <&pio 166 0x00>;
+		qcom,charging_reset-gpio = <&pio 160 0x00>;
+		qcom,charging_clock-gpio = <&pio 13 0x00>;
+		qcom,charging_data-gpio = <&pio 14 0x00>;
+	};
+};
+
+&pio {
+	charging_switch1_active: charging_switch1_active {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO166__FUNC_GPIO166>;
+			slew-rate = <1>;
+			output-high;
+		};
+	};
+	charging_switch1_sleep: charging_switch1_sleep {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO166__FUNC_GPIO166>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+	charging_clock_active: charging_clock_active {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO13__FUNC_GPIO13>;
+			slew-rate = <0>;
+			bias-pull-up = <00>;
+		};
+	};
+	charging_clock_sleep: charging_clock_sleep {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO13__FUNC_GPIO13>;
+			slew-rate = <0>;
+			bias-pull-down = <00>;
+		};
+	};
+	charging_data_active: charging_data_active {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO14__FUNC_GPIO14>;
+			slew-rate = <0>;
+			bias-pull-up = <00>;
+		};
+	};
+	charging_data_sleep: charging_data_sleep {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO14__FUNC_GPIO14>;
+			slew-rate = <0>;
+			bias-pull-down = <00>;
+		};
+	};
+	charging_reset_active: charging_reset_active {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO160__FUNC_GPIO160>;
+			slew-rate = <1>;
+			output-high;
+		};
+	};
+	charging_reset_sleep: charging_reset_sleep {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO160__FUNC_GPIO160>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+};
+
+/* Fingerprint: FPC1023 on SPI0. */
+&pio {
+	fpc_reset_default: fpc_reset_default {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO79__FUNC_GPIO79>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+	fpc_irq_default: fpc_irq_default {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO10__FUNC_GPIO10>;
+			slew-rate = <0>;
+			bias-pull-up = <00>;
+		};
+	};
+	fpc_pwr_default: fpc_pwr_default {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO90__FUNC_GPIO90>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+	gpio_fpc_cs_func: gpio_fpc_cs_func {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO86__FUNC_SPI0_CSB>;
+			bias-disable;
+		};
+	};
+	gpio_id0_default: gpio_id0_default {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO177__FUNC_GPIO177>;
+			slew-rate = <0>;
+			bias-pull-up = <00>;
+			input-enable;
+		};
+	};
+	gpio_id1_default: gpio_id1_default {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO159__FUNC_GPIO159>;
+			slew-rate = <0>;
+			bias-pull-up = <00>;
+			input-enable;
+		};
+	};
+	gpio_id2_default: gpio_id2_default {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO175__FUNC_GPIO175>;
+			slew-rate = <0>;
+			bias-pull-up = <00>;
+			input-enable;
+		};
+	};
+};
+
+&fpc_interrupt {
+	fpc,irq-gpio = <&pio 10 0x00>;
+	fpc,reset-gpio = <&pio 79 0x00>;
+	fpc,vdd-en = <&pio 90 0x00>;
+	fpc,gpio_cs = <&pio 86 0x00>;
+	fpc,use_gpio_power_enable = <1>;
+	pinctrl-names = "default", "fpc_cs_func";
+	pinctrl-0 = <&fpc_reset_default>, <&fpc_irq_default>,
+		<&fpc_pwr_default>;
+	pinctrl-1 = <&gpio_fpc_cs_func>;
+	status = "okay";
+};
+
+&spi0 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+
+	oppo_fp: fingerprint@0 {
+		compatible = "oppo,oppo_fp";
+		reg = <0>;
+		spi-max-frequency = <8000000>;
+		spi-id = <0>;
+		spi-irq = <39>;
+		spi-reg = <0xa7ffd0>;
+		status = "okay";
+		ldo_gpio = <&pio 90 0x00>;
+	};
+};
+
+&oplus_fp_common {
+	compatible = "oplus,fp_common";
+	oplus,fp_gpio_num = <3>;
+	oplus,fp_gpio_0 = <&pio 177 0x00>;
+	oplus,fp_gpio_1 = <&pio 159 0x00>;
+	oplus,fp_gpio_2 = <&pio 175 0x00>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&gpio_id0_default>, <&gpio_id1_default>,
+		<&gpio_id2_default>;
+
+	fpc_1023_glass {
+		oplus,fp-id = <0 0 1>;
+		vendor-chip = <14>;
+		eng-menu = "-1,-1";
+		chip-name = "F_1023_GLASS";
+	};
+	fpc_1022 {
+		oplus,fp-id = <0 1 1>;
+		vendor-chip = <0>;
+		eng-menu = "-1,-1";
+		chip-name = "F_1022";
+	};
+	fpc_1023 {
+		oplus,fp-id = <0 1 0>;
+		vendor-chip = <1>;
+		eng-menu = "-1,-1";
+		chip-name = "F_1023";
+	};
+	goodix_5298_glass {
+		oplus,fp-id = <1 0 1>;
+		vendor-chip = <9>;
+		eng-menu = "-1,-1";
+		chip-name = "G_5298";
+	};
+	goodix_5298 {
+		oplus,fp-id = <1 0 0>;
+		vendor-chip = <9>;
+		eng-menu = "-1,-1";
+		chip-name = "G_5298";
+	};
+};
+
+&goodix_fp {
+	pinctrl-names = "goodix_reset_default", "goodix_irq_out_low",
+		"goodix_irq_no_pull";
+	pinctrl-0 = <&fpc_reset_default>;
+	pinctrl-1 = <&fpc_irq_default>;
+	pinctrl-2 = <&fpc_irq_default>;
+	interrupt-parent = <&pio>;
+	interrupts = <10 0>;
+	goodix,gpio_irq = <&pio 10 0x00>;
+	goodix,gpio_reset = <&pio 79 0x00>;
+	spi-max-frequency = <8000000>;
+	status = "okay";
+};
+
+/* Camera pinctrl.  The imgsensor driver looks up every state name below. */
+&pio {
+	camera_pins_default: camdefault {
+	};
+
+	camera_pins_cam0_rst_0: cam0@0 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO101__FUNC_GPIO101>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+	camera_pins_cam0_rst_1: cam0@1 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO101__FUNC_GPIO101>;
+			slew-rate = <1>;
+			output-high;
+		};
+	};
+	camera_pins_cam0_pnd_0: cam0@2 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO97__FUNC_GPIO97>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+	camera_pins_cam0_pnd_1: cam0@3 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO97__FUNC_GPIO97>;
+			slew-rate = <1>;
+			output-high;
+		};
+	};
+	camera_pins_cam0_vcamd_0: cam0@vcam0 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO21__FUNC_GPIO21>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+	camera_pins_cam0_vcamd_1: cam0@vcam1 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO21__FUNC_GPIO21>;
+			slew-rate = <1>;
+			output-high;
+		};
+	};
+	camera_pins_cam0_vcama_0: cam0@vcam2 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO110__FUNC_GPIO110>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+	camera_pins_cam0_vcama_1: cam0@vcam3 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO110__FUNC_GPIO110>;
+			slew-rate = <1>;
+			output-high;
+		};
+	};
+	camera_pins_cam0_vcamio_0: cam0@vcam4 {
+	};
+	camera_pins_cam0_vcamio_1: cam0@vcam5 {
+	};
+
+	camera_pins_cam1_rst_0: cam1@0 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO102__FUNC_GPIO102>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+	camera_pins_cam1_rst_1: cam1@1 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO102__FUNC_GPIO102>;
+			slew-rate = <1>;
+			output-high;
+		};
+	};
+	camera_pins_cam1_pnd_0: cam1@2 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO98__FUNC_GPIO98>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+	camera_pins_cam1_pnd_1: cam1@3 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO98__FUNC_GPIO98>;
+			slew-rate = <1>;
+			output-high;
+		};
+	};
+	camera_pins_cam1_vcamd_0: cam1@vcam0 {
+	};
+	camera_pins_cam1_vcamd_1: cam1@vcam1 {
+	};
+	camera_pins_cam1_vcama_0: cam1@vcam2 {
+	};
+	camera_pins_cam1_vcama_1: cam1@vcam3 {
+	};
+	camera_pins_cam1_vcamio_0: cam1@vcam4 {
+	};
+	camera_pins_cam1_vcamio_1: cam1@vcam5 {
+	};
+
+	camera_pins_cam2_rst_0: cam2@0 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO109__FUNC_GPIO109>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+	camera_pins_cam2_rst_1: cam2@1 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO109__FUNC_GPIO109>;
+			slew-rate = <1>;
+			output-high;
+		};
+	};
+	camera_pins_cam2_pnd_0: cam2@2 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO107__FUNC_GPIO107>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+	camera_pins_cam2_pnd_1: cam2@3 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO107__FUNC_GPIO107>;
+			slew-rate = <1>;
+			output-high;
+		};
+	};
+	camera_pins_cam2_vcamd_0: cam2@vcam0 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO26__FUNC_GPIO26>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+	camera_pins_cam2_vcamd_1: cam2@vcam1 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO26__FUNC_GPIO26>;
+			slew-rate = <1>;
+			output-high;
+		};
+	};
+	camera_pins_cam2_vcama_0: cam2@vcam2 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO169__FUNC_GPIO169>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+	camera_pins_cam2_vcama_1: cam2@vcam3 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO169__FUNC_GPIO169>;
+			slew-rate = <1>;
+			output-high;
+		};
+	};
+	camera_pins_cam2_vcamio_0: cam2@vcam4 {
+	};
+	camera_pins_cam2_vcamio_1: cam2@vcam5 {
+	};
+
+	camera_pins_cam0_mclk_off: camera_pins_cam0_mclk_off {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO99__FUNC_GPIO99>;
+			drive-strength = <1>;
+		};
+	};
+	camera_pins_cam0_mclk_2ma: camera_pins_cam0_mclk_2ma {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO99__FUNC_CMMCLK0>;
+			drive-strength = <0>;
+		};
+	};
+	camera_pins_cam0_mclk_4ma: camera_pins_cam0_mclk_4ma {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO99__FUNC_CMMCLK0>;
+			drive-strength = <1>;
+		};
+	};
+	camera_pins_cam0_mclk_6ma: camera_pins_cam0_mclk_6ma {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO99__FUNC_CMMCLK0>;
+			drive-strength = <2>;
+		};
+	};
+	camera_pins_cam0_mclk_8ma: camera_pins_cam0_mclk_8ma {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO99__FUNC_CMMCLK0>;
+			drive-strength = <3>;
+		};
+	};
+	camera_pins_cam1_mclk_off: camera_pins_cam1_mclk_off {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO100__FUNC_GPIO100>;
+			drive-strength = <1>;
+		};
+	};
+	camera_pins_cam1_mclk_2ma: camera_pins_cam1_mclk_2ma {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO100__FUNC_CMMCLK1>;
+			drive-strength = <0>;
+		};
+	};
+	camera_pins_cam1_mclk_4ma: camera_pins_cam1_mclk_4ma {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO100__FUNC_CMMCLK1>;
+			drive-strength = <1>;
+		};
+	};
+	camera_pins_cam1_mclk_6ma: camera_pins_cam1_mclk_6ma {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO100__FUNC_CMMCLK1>;
+			drive-strength = <2>;
+		};
+	};
+	camera_pins_cam1_mclk_8ma: camera_pins_cam1_mclk_8ma {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO100__FUNC_CMMCLK1>;
+			drive-strength = <3>;
+		};
+	};
+	camera_pins_cam2_mclk_off: camera_pins_cam2_mclk_off {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO108__FUNC_GPIO108>;
+			drive-strength = <1>;
+		};
+	};
+	camera_pins_cam2_mclk_2ma: camera_pins_cam2_mclk_2ma {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO108__FUNC_CMMCLK2>;
+			drive-strength = <0>;
+		};
+	};
+	camera_pins_cam2_mclk_4ma: camera_pins_cam2_mclk_4ma {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO108__FUNC_CMMCLK2>;
+			drive-strength = <1>;
+		};
+	};
+	camera_pins_cam2_mclk_6ma: camera_pins_cam2_mclk_6ma {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO108__FUNC_CMMCLK2>;
+			drive-strength = <2>;
+		};
+	};
+	camera_pins_cam2_mclk_8ma: camera_pins_cam2_mclk_8ma {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO108__FUNC_CMMCLK2>;
+			drive-strength = <3>;
+		};
+	};
+};
+
+&kd_camera_hw1 {
+	pinctrl-names = "default",
+		"cam0_rst0", "cam0_rst1",
+		"cam0_pnd0", "cam0_pnd1",
+		"cam1_rst0", "cam1_rst1",
+		"cam1_pnd0", "cam1_pnd1",
+		"cam2_rst0", "cam2_rst1",
+		"cam2_pnd0", "cam2_pnd1",
+		"cam0_ldo_vcama_0", "cam0_ldo_vcama_1",
+		"cam1_ldo_vcama_0", "cam1_ldo_vcama_1",
+		"cam2_ldo_vcama_0", "cam2_ldo_vcama_1",
+		"cam0_ldo_vcamd_0", "cam0_ldo_vcamd_1",
+		"cam1_ldo_vcamd_0", "cam1_ldo_vcamd_1",
+		"cam2_ldo_vcamd_0", "cam2_ldo_vcamd_1",
+		"cam0_ldo_vcamio_0", "cam0_ldo_vcamio_1",
+		"cam1_ldo_vcamio_0", "cam1_ldo_vcamio_1",
+		"cam2_ldo_vcamio_0", "cam2_ldo_vcamio_1",
+		"cam0_mclk_off", "cam0_mclk_2mA",
+		"cam0_mclk_4mA", "cam0_mclk_6mA", "cam0_mclk_8mA",
+		"cam1_mclk_off", "cam1_mclk_2mA",
+		"cam1_mclk_4mA", "cam1_mclk_6mA", "cam1_mclk_8mA",
+		"cam2_mclk_off", "cam2_mclk_2mA",
+		"cam2_mclk_4mA", "cam2_mclk_6mA", "cam2_mclk_8mA";
+	pinctrl-0 = <&camera_pins_default>;
+	pinctrl-1 = <&camera_pins_cam0_rst_0>;
+	pinctrl-2 = <&camera_pins_cam0_rst_1>;
+	pinctrl-3 = <&camera_pins_cam0_pnd_0>;
+	pinctrl-4 = <&camera_pins_cam0_pnd_1>;
+	pinctrl-5 = <&camera_pins_cam1_rst_0>;
+	pinctrl-6 = <&camera_pins_cam1_rst_1>;
+	pinctrl-7 = <&camera_pins_cam1_pnd_0>;
+	pinctrl-8 = <&camera_pins_cam1_pnd_1>;
+	pinctrl-9 = <&camera_pins_cam2_rst_0>;
+	pinctrl-10 = <&camera_pins_cam2_rst_1>;
+	pinctrl-11 = <&camera_pins_cam2_pnd_0>;
+	pinctrl-12 = <&camera_pins_cam2_pnd_1>;
+	pinctrl-13 = <&camera_pins_cam0_vcama_0>;
+	pinctrl-14 = <&camera_pins_cam0_vcama_1>;
+	pinctrl-15 = <&camera_pins_cam1_vcama_0>;
+	pinctrl-16 = <&camera_pins_cam1_vcama_1>;
+	pinctrl-17 = <&camera_pins_cam2_vcama_0>;
+	pinctrl-18 = <&camera_pins_cam2_vcama_1>;
+	pinctrl-19 = <&camera_pins_cam0_vcamd_0>;
+	pinctrl-20 = <&camera_pins_cam0_vcamd_1>;
+	pinctrl-21 = <&camera_pins_cam1_vcamd_0>;
+	pinctrl-22 = <&camera_pins_cam1_vcamd_1>;
+	pinctrl-23 = <&camera_pins_cam2_vcamd_0>;
+	pinctrl-24 = <&camera_pins_cam2_vcamd_1>;
+	pinctrl-25 = <&camera_pins_cam0_vcamio_0>;
+	pinctrl-26 = <&camera_pins_cam0_vcamio_1>;
+	pinctrl-27 = <&camera_pins_cam1_vcamio_0>;
+	pinctrl-28 = <&camera_pins_cam1_vcamio_1>;
+	pinctrl-29 = <&camera_pins_cam2_vcamio_0>;
+	pinctrl-30 = <&camera_pins_cam2_vcamio_1>;
+	pinctrl-31 = <&camera_pins_cam0_mclk_off>;
+	pinctrl-32 = <&camera_pins_cam0_mclk_2ma>;
+	pinctrl-33 = <&camera_pins_cam0_mclk_4ma>;
+	pinctrl-34 = <&camera_pins_cam0_mclk_6ma>;
+	pinctrl-35 = <&camera_pins_cam0_mclk_8ma>;
+	pinctrl-36 = <&camera_pins_cam1_mclk_off>;
+	pinctrl-37 = <&camera_pins_cam1_mclk_2ma>;
+	pinctrl-38 = <&camera_pins_cam1_mclk_4ma>;
+	pinctrl-39 = <&camera_pins_cam1_mclk_6ma>;
+	pinctrl-40 = <&camera_pins_cam1_mclk_8ma>;
+	pinctrl-41 = <&camera_pins_cam2_mclk_off>;
+	pinctrl-42 = <&camera_pins_cam2_mclk_2ma>;
+	pinctrl-43 = <&camera_pins_cam2_mclk_4ma>;
+	pinctrl-44 = <&camera_pins_cam2_mclk_6ma>;
+	pinctrl-45 = <&camera_pins_cam2_mclk_8ma>;
+	status = "okay";
+};
