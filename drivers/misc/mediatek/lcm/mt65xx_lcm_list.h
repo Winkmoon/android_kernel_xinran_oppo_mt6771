@@ -43,6 +43,12 @@ extern struct LCM_DRIVER oppo18531_dpt_jdi_himax83112a_2_1080p_dsi_vdo_lcm_drv;
 extern struct LCM_DRIVER oppo18531_tm_nt36670a_1080p_dsi_cmd_lcm_drv;
 extern struct LCM_DRIVER oppo18531_dsjm_jdi_himax83112b_1080p_dsi_cmd_lcm_drv;
 extern struct LCM_DRIVER oppo19531_samsung_ams641rw01_1080p_dsi_cmd_lcm_drv;
+/* R15 (oppo6771_17197) panels */
+extern struct LCM_DRIVER oppo_samsung_ams628nw_lsi_1080p_dsi_cmd_lcm_drv;
+extern struct LCM_DRIVER oppo_samsung_ams628nw_1080p_dsi_cmd_lcm_drv;
+extern struct LCM_DRIVER oppo17321_tianma_td4310_1080p_dsi_vdo_lcm_drv;
+extern struct LCM_DRIVER oppo17321_boe_td4310_1080p_dsi_vdo_lcm_drv;
+extern struct LCM_DRIVER oppo17321_dsjm_td4310_1080p_dsi_vdo_lcm_drv;
 #endif /* OPLUS_BUG_STABILITY */
 
 extern struct LCM_DRIVER otm1282a_hd720_dsi_vdo_60hz_lcm_drv;

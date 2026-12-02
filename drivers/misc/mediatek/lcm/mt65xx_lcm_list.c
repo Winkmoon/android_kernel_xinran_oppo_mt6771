@@ -106,6 +106,22 @@ struct LCM_DRIVER *lcm_driver_list[] = {
 #if defined(OPPO19531_SAMSUNG_AMS641RW01_1080P_DSI_CMD)
         &oppo19531_samsung_ams641rw01_1080p_dsi_cmd_lcm_drv,
 #endif
+/* R15 (oppo6771_17197) panels */
+#if defined(OPPO_SAMSUNG_AMS628NW_LSI_1080P_DSI_CMD)
+	&oppo_samsung_ams628nw_lsi_1080p_dsi_cmd_lcm_drv,
+#endif
+#if defined(OPPO_SAMSUNG_AMS628NW_1080P_DSI_CMD)
+	&oppo_samsung_ams628nw_1080p_dsi_cmd_lcm_drv,
+#endif
+#if defined(OPPO17321_TIANMA_TD4310_1080P_DSI_VDO)
+	&oppo17321_tianma_td4310_1080p_dsi_vdo_lcm_drv,
+#endif
+#if defined(OPPO17321_BOE_TD4310_1080P_DSI_VDO)
+	&oppo17321_boe_td4310_1080p_dsi_vdo_lcm_drv,
+#endif
+#if defined(OPPO17321_DSJM_TD4310_1080P_DSI_VDO)
+	&oppo17321_dsjm_td4310_1080p_dsi_vdo_lcm_drv,
+#endif
 #endif /* OPLUS_BUG_STABILITY */
 
 #if defined(ES6311_ANX6585_ZIGZAG_WXGA)
