@@ -832,9 +832,187 @@ struct CAMERA_DEVICE_INFO gImgEepromInfo_18161 = {
     .i4FrontStereoAddr = {0xFFFF, 0xFFFF},
 };
 
+
+struct IMGSENSOR_SENSOR_LIST
+    gimgsensor_sensor_list_17197[MAX_NUM_OF_SUPPORT_SENSOR] = {
+#if defined(IMX519_MIPI_RAW)
+	{IMX519_SENSOR_ID, SENSOR_DRVNAME_IMX519_MIPI_RAW, IMX519_MIPI_RAW_SensorInit},
+#endif
+#if defined(IMX476_MIPI_RAW)
+	{IMX476_SENSOR_ID, SENSOR_DRVNAME_IMX476_MIPI_RAW, IMX476_MIPI_RAW_SensorInit},
+#endif
+#if defined(S5K3P9SX_MIPI_RAW)
+	{S5K3P9SX_SENSOR_ID, SENSOR_DRVNAME_S5K3P9SX_MIPI_RAW, S5K3P9SX_MIPI_RAW_SensorInit},
+#endif
+#if defined(S5K3P8SX_MIPI_RAW)
+	{S5K3P8SX_SENSOR_ID, SENSOR_DRVNAME_S5K3P8SX_MIPI_RAW, S5K3P8SX_MIPI_RAW_SensorInit},
+#endif
+#if defined(S5K5E9_MIPI_RAW)
+	{S5K5E9_SENSOR_ID, SENSOR_DRVNAME_S5K5E9_MIPI_RAW, S5K5E9_MIPI_RAW_SensorInit},
+#endif
+#if defined(S5K4H7_MIPI_RAW)
+	{S5K4H7_SENSOR_ID, SENSOR_DRVNAME_S5K4H7_MIPI_RAW, S5K4H7_MIPI_RAW_SensorInit},
+#endif
+    /*  ADD sensor driver before this line */
+    {0, {0}, NULL}, /* end of list */
+};
+
+/* OPPO R15 (project 17197) camera hardware configuration */
+struct IMGSENSOR_HW_CFG imgsensor_custom_config_17197[] = {
+	{
+		IMGSENSOR_SENSOR_IDX_MAIN,
+		IMGSENSOR_I2C_DEV_0,
+		{
+			{IMGSENSOR_HW_PIN_MCLK,  IMGSENSOR_HW_ID_MCLK},
+			{IMGSENSOR_HW_PIN_AVDD,  IMGSENSOR_HW_ID_GPIO},
+			{IMGSENSOR_HW_PIN_DOVDD, IMGSENSOR_HW_ID_REGULATOR},
+			{IMGSENSOR_HW_PIN_DVDD,  IMGSENSOR_HW_ID_GPIO},
+			{IMGSENSOR_HW_PIN_PDN,   IMGSENSOR_HW_ID_GPIO},
+			{IMGSENSOR_HW_PIN_RST,   IMGSENSOR_HW_ID_GPIO},
+			{IMGSENSOR_HW_PIN_NONE,  IMGSENSOR_HW_ID_NONE},
+		},
+	},
+	{
+		IMGSENSOR_SENSOR_IDX_SUB,
+		IMGSENSOR_I2C_DEV_1,
+		{
+			{IMGSENSOR_HW_PIN_MCLK,  IMGSENSOR_HW_ID_MCLK},
+			{IMGSENSOR_HW_PIN_AVDD,  IMGSENSOR_HW_ID_REGULATOR},
+			{IMGSENSOR_HW_PIN_DOVDD, IMGSENSOR_HW_ID_REGULATOR},
+			{IMGSENSOR_HW_PIN_DVDD,  IMGSENSOR_HW_ID_GPIO},
+			{IMGSENSOR_HW_PIN_PDN,   IMGSENSOR_HW_ID_GPIO},
+			{IMGSENSOR_HW_PIN_RST,   IMGSENSOR_HW_ID_GPIO},
+			{IMGSENSOR_HW_PIN_NONE,  IMGSENSOR_HW_ID_NONE},
+		},
+	},
+	{
+		IMGSENSOR_SENSOR_IDX_MAIN2,
+		IMGSENSOR_I2C_DEV_2,
+		{
+			{IMGSENSOR_HW_PIN_MCLK,  IMGSENSOR_HW_ID_MCLK},
+			{IMGSENSOR_HW_PIN_AVDD,  IMGSENSOR_HW_ID_REGULATOR},
+			{IMGSENSOR_HW_PIN_DOVDD, IMGSENSOR_HW_ID_REGULATOR},
+			{IMGSENSOR_HW_PIN_DVDD,  IMGSENSOR_HW_ID_REGULATOR},
+			{IMGSENSOR_HW_PIN_PDN,   IMGSENSOR_HW_ID_GPIO},
+			{IMGSENSOR_HW_PIN_RST,   IMGSENSOR_HW_ID_GPIO},
+			{IMGSENSOR_HW_PIN_NONE,  IMGSENSOR_HW_ID_NONE},
+		},
+	},
+	{IMGSENSOR_SENSOR_IDX_NONE}
+};
+
+struct IMGSENSOR_HW_POWER_SEQ sensor_power_sequence_17197[] = {
+#if defined(IMX519_MIPI_RAW)
+	{
+		SENSOR_DRVNAME_IMX519_MIPI_RAW,
+		{
+			{SensorMCLK, Vol_High, 0},
+			{AVDD, Vol_2800, 0},
+			{DOVDD, Vol_1800, 0},
+			{DVDD, Vol_1100, 1},
+			{AFVDD, Vol_2800, 0},
+			{PDN, Vol_Low, 0},
+			{PDN, Vol_High, 0},
+			{RST, Vol_Low, 0},
+			{RST, Vol_High, 1},
+		},
+	},
+#endif
+#if defined(S5K5E9_MIPI_RAW)
+	{
+		SENSOR_DRVNAME_S5K5E9_MIPI_RAW,
+		{
+			{SensorMCLK, Vol_High, 1},
+			{RST, Vol_Low, 1},
+			{AVDD, Vol_2800, 1},
+			{DVDD, Vol_1200, 0},
+			{DOVDD, Vol_1800, 0},
+			{RST, Vol_High, 10},
+		},
+	},
+#endif
+#if defined(IMX476_MIPI_RAW)
+	{
+		SENSOR_DRVNAME_IMX476_MIPI_RAW,
+		{
+			{SensorMCLK, Vol_High, 0},
+			{RST, Vol_Low, 1},
+			{AVDD, Vol_2800, 1},
+			{DOVDD, Vol_1800, 1},
+			{DVDD, Vol_1100, 5},
+			{RST, Vol_High, 2},
+		},
+	},
+#endif
+#if defined(S5K4H7_MIPI_RAW)
+	{
+		SENSOR_DRVNAME_S5K4H7_MIPI_RAW,
+		{
+			{SensorMCLK, Vol_High, 1},
+			{RST, Vol_Low, 1},
+			{DOVDD, Vol_1800, 1},
+			{AVDD, Vol_2800, 1},
+			{DVDD, Vol_1200, 1},
+			{RST, Vol_High, 5},
+		},
+	},
+#endif
+#if defined(S5K3P9SX_MIPI_RAW)
+	{
+		SENSOR_DRVNAME_S5K3P9SX_MIPI_RAW,
+		{
+			{SensorMCLK, Vol_High, 0},
+			{RST, Vol_Low, 1},
+			{AVDD, Vol_2800, 0},
+			{DVDD, Vol_1100, 0},
+			{DOVDD, Vol_1800, 0},
+			{AFVDD, Vol_2800, 5},
+			{RST, Vol_High, 2},
+		},
+	},
+#endif
+#if defined(S5K3P8SX_MIPI_RAW)
+	{
+		SENSOR_DRVNAME_S5K3P8SX_MIPI_RAW,
+		{
+			{SensorMCLK, Vol_High, 0},
+			{RST, Vol_Low, 1},
+			{AVDD, Vol_2800, 0},
+			{DVDD, Vol_1100, 0},
+			{DOVDD, Vol_1800, 0},
+			{AFVDD, Vol_2800, 5},
+			{RST, Vol_High, 2},
+		},
+	},
+#endif
+	{NULL,},
+};
+
+struct CAMERA_DEVICE_INFO gImgEepromInfo_17197 = {
+    .i4SensorNum = 3,
+    .pCamModuleInfo = {
+        {IMX519_SENSOR_ID,   0xA0, {0x00, 0x06}, 0xB0, 1, {0x92,0xFF,0xFF,0x94}, "Cam_r0", "imx519"},
+        {IMX476_SENSOR_ID,   0xA8, {0x00, 0x06}, 0xE0, 0, {0xFF,0xFF,0xFF,0xFF}, "Cam_f", "imx476"},
+        {S5K5E9_SENSOR_ID,   0xA2, {0x00, 0x06}, 0xB0, 0, {0xFF,0xFF,0xFF,0xFF}, "Cam_r1", "s5k5e9"},
+    },
+    .i4MWDataIdx = IMGSENSOR_SENSOR_IDX_MAIN2,
+    .i4MTDataIdx = 0xFF,
+    .i4FrontDataIdx = 0xFF,
+    .i4NormDataLen = 40,
+    .i4MWDataLen = 3102,
+    .i4MWStereoAddr = {0xFFFF, 0xFFFF},
+    .i4MTStereoAddr = {0xFFFF, 0xFFFF},
+    .i4FrontStereoAddr = {0xFFFF, 0xFFFF},
+};
+
 void oplus_imgsensor_hwcfg()
 {
-    if (is_project(OPPO_18531) || is_project(OPPO_18561)) {
+    if (is_project(OPPO_17197)) {
+         oplus_gimgsensor_sensor_list = gimgsensor_sensor_list_17197;
+         oplus_imgsensor_custom_config = imgsensor_custom_config_17197;
+         oplus_sensor_power_sequence = sensor_power_sequence_17197;
+         gImgEepromInfo = gImgEepromInfo_17197;
+    } else if (is_project(OPPO_18531) || is_project(OPPO_18561)) {
          oplus_gimgsensor_sensor_list = gimgsensor_sensor_list_18531;
          oplus_imgsensor_custom_config = imgsensor_custom_config_18531;
          oplus_sensor_power_sequence = sensor_power_sequence_18531;

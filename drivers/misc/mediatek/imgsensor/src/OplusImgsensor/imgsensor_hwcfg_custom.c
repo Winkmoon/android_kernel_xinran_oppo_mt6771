@@ -182,7 +182,7 @@ enum IMGSENSOR_RETURN Oplusimgsensor_ldo_powerset(
     if(is_project(20601) || is_project(20602) || is_project(20660))
         return Oplusimgsensor_power_fan53870_20601(sensor_idx,pin,pwr_status);
 
-    if(is_project(OPPO_18531) || is_project(OPPO_18561) || is_project(OPPO_18161) || is_project(19531) || is_project(19151) || is_project(19350))
+    if(is_project(OPPO_17197) || is_project(OPPO_18531) || is_project(OPPO_18561) || is_project(OPPO_18161) || is_project(19531) || is_project(19151) || is_project(19350))
        return IMGSENSOR_RETURN_ERROR;
 
     if (is_project(19165))
