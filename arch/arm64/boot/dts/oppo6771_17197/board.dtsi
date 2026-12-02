@@ -134,6 +134,35 @@
 		qcom,ship-gpio = <&pio 152 0x00>;
 		qcom,shortc-gpio = <&pio 23 0x00>;
 	};
+
+	oplus_project: oplus_project {
+		compatible = "oppo,oplus_project";
+	};
+
+	oplus_devinfo: oplus_devinfo {
+		compatible = "oppo-devinfo";
+		aboard-gpio0 = <&pio 176 0x00>;
+		aboard-gpio1 = <&pio 58 0x00>;
+		aboard-gpio2 = <&pio 92 0x00>;
+		aboard-gpio3 = <&pio 15 0x00>;
+		pinctrl-names = "default", "aboard_gpio0_sleep",
+			"aboard_gpio0_active", "aboard_gpio1_sleep",
+			"aboard_gpio1_active", "aboard_gpio2_active",
+			"aboard_gpio3_active";
+		pinctrl-0 = <&hw_pins_default>;
+		pinctrl-1 = <&aboard_pin_gpio0_sleep>;
+		pinctrl-2 = <&aboard_pin_gpio0_active>;
+		pinctrl-3 = <&aboard_pin_gpio1_sleep>;
+		pinctrl-4 = <&aboard_pin_gpio1_active>;
+		pinctrl-5 = <&hw_main_id5_active>;
+		pinctrl-6 = <&hw_main_id6_active>;
+
+		main-sub {
+			compatible = "hw-match, main-sub";
+			aboard-patterns = <0 0 0 0>;
+			match-projects = <17197 17197 17197 17197>;
+		};
+	};
 };
 
 &pio {
@@ -173,6 +202,63 @@
 			input-enable;
 			slew-rate = <0>;
 			bias-pull-up;
+		};
+	};
+
+	hw_pins_default: default@hw_sub_id {
+	};
+
+	aboard_pin_gpio0_sleep: sleep@id0 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO176__FUNC_GPIO176>;
+			slew-rate = <0>;
+			bias-pull-down;
+			input-enable;
+		};
+	};
+
+	aboard_pin_gpio0_active: active@id0 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO176__FUNC_GPIO176>;
+			slew-rate = <0>;
+			bias-pull-up;
+			input-enable;
+		};
+	};
+
+	aboard_pin_gpio1_sleep: sleep@id1 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO58__FUNC_GPIO58>;
+			slew-rate = <0>;
+			bias-pull-down;
+			input-enable;
+		};
+	};
+
+	aboard_pin_gpio1_active: active@id1 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO58__FUNC_GPIO58>;
+			slew-rate = <0>;
+			bias-pull-up;
+			input-enable;
+		};
+	};
+
+	hw_main_id5_active: active@id5 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO92__FUNC_GPIO92>;
+			slew-rate = <0>;
+			bias-pull-down;
+			input-enable;
+		};
+	};
+
+	hw_main_id6_active: active@id6 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO15__FUNC_GPIO15>;
+			slew-rate = <0>;
+			bias-pull-down;
+			input-enable;
 		};
 	};
 };
