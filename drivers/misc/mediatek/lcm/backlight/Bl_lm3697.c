@@ -90,6 +90,7 @@ static const struct i2c_device_id DeviceId[] = {
 #if !defined(CONFIG_MTK_LEGACY)
 static const struct of_device_id lcm_of_match[] = {
 		{.compatible = "mediatek,I2C_BL_LM3697"},
+		{.compatible = "mediatek,i2c_bl_lm3697"},
 		{},
 };
 #endif
