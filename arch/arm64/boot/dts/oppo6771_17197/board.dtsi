@@ -274,7 +274,6 @@
 		chip-name = "S3706";
 		interrupt-parent = <&pio>;
 		interrupts = <1 0x2008 1 0>;
-		enable2v8_gpio = <&pio 90 0>;
 		irq-gpio = <&pio 1 0x2008>;
 		reset-gpio = <&pio 42 0>;
 		pinctrl-names = "default";
@@ -300,7 +299,6 @@
 		chip-name = "GT9286";
 		interrupt-parent = <&pio>;
 		interrupts = <1 0x2002 1 0>;
-		enable2v8_gpio = <&pio 90 0>;
 		irq-gpio = <&pio 1 0x2002>;
 		reset-gpio = <&pio 42 0>;
 		pinctrl-names = "default";
