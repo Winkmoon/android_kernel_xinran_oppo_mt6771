@@ -586,7 +586,7 @@ int msdc_get_ccf_clk_pointer(struct platform_device *pdev,
 	if (pdev->id == 0) {
 		host->aes_clk_ctl = devm_clk_get(&pdev->dev,
 			MSDC0_AES_CLK_NAME);
-		if (!PTR_ERR(host->aes_clk_ctl) || IS_ERR(host->aes_clk_ctl)) {
+		if (IS_ERR(host->aes_clk_ctl)) {
 			pr_notice("[msdc%d] can not get aes clock control\n",
 				pdev->id);
 			WARN_ON(1);
