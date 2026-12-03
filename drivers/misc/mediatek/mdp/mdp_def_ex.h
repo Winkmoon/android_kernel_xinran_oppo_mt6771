@@ -105,6 +105,39 @@ struct mdp_submit {
 	struct cmdqSecDataStruct secData;
 };
 
+/*
+ * The Android 10 DP framework passes the A10 mdp_submit layout, whose
+ * cmdqSecDataStruct stops before the A11 ISP metadata extension.  Keep the
+ * old layout so ioctl 20 keeps the size encoded by the vendor library
+ * (336 bytes on arm64, 328 bytes on arm).
+ */
+struct cmdqSecDataStruct_legacy {
+	bool isSecure;
+	uint32_t addrMetadataCount;
+	cmdqU32Ptr_t addrMetadatas;
+	uint32_t addrMetadataMaxCount;
+	uint64_t enginesNeedDAPC;
+	uint64_t enginesNeedPortSecurity;
+	int32_t waitCookie;
+	bool resetExecCnt;
+	/* A10 ISP metadata is 8 bytes smaller than the A11 layout. */
+	uint8_t ispMeta[216];
+};
+
+struct mdp_submit_legacy {
+	cmdqU32Ptr_t metas;
+	uint32_t meta_count;
+	uint32_t priority;
+	uint64_t engine_flag;
+	uint32_t prop_size;
+	uint64_t prop_addr;
+	uint64_t readback_ext;
+	uint32_t read_count_v1;
+	cmdqU32Ptr_t hw_metas_read_v1;
+	uint64_t job_id;
+	struct cmdqSecDataStruct_legacy secData;
+};
+
 struct mdp_read_v1 {
 	uint32_t count;
 	/* [OUT] values output buffer */
@@ -160,6 +193,13 @@ struct mdp_simulate {
 
 #define CMDQ_IOCTL_ASYNC_EXEC _IOW(CMDQ_IOCTL_MAGIC_NUMBER, 20, \
 	struct mdp_submit)
+/*
+ * The A10 DP framework encodes the old mdp_submit size into ioctl 20.
+ * 0x41507814 is the arm64 form (336-byte structure) and 0x41487814 is
+ * the arm form (328-byte structure) used by the 32-bit vendor HWC.
+ */
+#define CMDQ_IOCTL_ASYNC_EXEC_LEGACY		0x41507814u
+#define CMDQ_IOCTL_ASYNC_EXEC_LEGACY_COMPAT	0x41487814u
 #define CMDQ_IOCTL_ASYNC_WAIT _IOR(CMDQ_IOCTL_MAGIC_NUMBER, 21, \
 	struct mdp_wait)
 
