@@ -4391,6 +4391,10 @@ EXIT:
  *
  **************************************************************/
 /*
+ * The A10 camera HAL mmaps the DIP register window through
+ * /dev/camera-dip.  Without the mmap handler PhyDipDrvImp keeps a
+ * NULL register base and the first LCE configuration crashes.
+ */
 static signed int DIP_mmap(
 	struct file *pFile, struct vm_area_struct *pVma)
 {
@@ -4425,7 +4429,6 @@ static signed int DIP_mmap(
 
 	return 0;
 }
-*/
 /**************************************************************
  *
  **************************************************************/
@@ -4439,7 +4442,7 @@ static const struct file_operations IspFileOper = {
 	.open = DIP_open,
 	.release = DIP_release,
 	/* .flush       = mt_dip_flush, */
-	/*  .mmap = DIP_mmap, */
+	.mmap = DIP_mmap,
 	.unlocked_ioctl = DIP_ioctl,
 #ifdef CONFIG_COMPAT
 	.compat_ioctl = DIP_ioctl_compat,
