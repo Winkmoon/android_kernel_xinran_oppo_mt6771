@@ -93,35 +93,58 @@ extern void __attribute((weak)) _primary_path_unlock(const char *caller) {return
 extern int __attribute((weak)) primary_display_aod_backlight(int level) {return 0;};
 extern bool __attribute((weak)) primary_display_get_fp_hbm_state(void) {return 0;};
 
+static bool oplus_display_read_bool(struct device_node *np, const char *name)
+{
+	char legacy_name[64];
+
+	if (of_property_read_bool(np, name))
+		return true;
+
+	if (!strncmp(name, "oplus_", 6)) {
+		snprintf(legacy_name, sizeof(legacy_name), "oppo_%s", name + 6);
+		return of_property_read_bool(np, legacy_name);
+	}
+
+	return false;
+}
+
 int oplus_mtkfb_custom_data_init(struct platform_device *pdev)
 {
 	int of_ret = 0;
+	struct device_node *np = NULL;
 
 	if (!pdev) {
 		pr_err("%s, pdev is null\n", __func__);
 		return -1;
 	}
+	np = pdev->dev.of_node;
+
+#define OPLUS_DISPLAY_BOOL(name) oplus_display_read_bool(np, name)
 
 	#ifdef OPLUS_FEATURE_MULTIBITS_BL
-	oplus_display_tenbits_support = of_property_read_bool(pdev->dev.of_node, "oplus_display_tenbits_support");
-	oplus_display_elevenbits_support = of_property_read_bool(pdev->dev.of_node, "oplus_display_elevenbits_support");
-	oplus_display_twelvebits_support = of_property_read_bool(pdev->dev.of_node, "oplus_display_twelvebits_support");
+	oplus_display_tenbits_support = OPLUS_DISPLAY_BOOL("oplus_display_tenbits_support");
+	oplus_display_elevenbits_support = OPLUS_DISPLAY_BOOL("oplus_display_elevenbits_support");
+	oplus_display_twelvebits_support = OPLUS_DISPLAY_BOOL("oplus_display_twelvebits_support");
 	#endif /* OPLUS_FEATURE_MULTIBITS_BL */
-	oplus_display_backlight_ic_support = of_property_read_bool(pdev->dev.of_node, "oplus_display_backlight_ic_support");
-	oplus_display_cabc_support = of_property_read_bool(pdev->dev.of_node, "oplus_display_cabc_support");
-	oplus_display_cabc_cmdq_support = of_property_read_bool(pdev->dev.of_node, "oplus_display_cabc_cmdq_support");
-	oplus_display_bl_set_on_lcd_esd_recovery = of_property_read_bool(pdev->dev.of_node, "oplus_display_bl_set_on_lcd_esd_recovery");
-	oplus_display_bl_set_cmdq_on_lcd_esd_recovery = of_property_read_bool(pdev->dev.of_node, "oplus_display_bl_set_cmdq_on_lcd_esd_recovery");
-	oplus_display_mipi_before_init = of_property_read_bool(pdev->dev.of_node, "oplus_display_mipi_before_init");
-	oplus_display_lcm_id_check_support = of_property_read_bool(pdev->dev.of_node, "oplus_display_lcm_id_check_support");
-	oplus_display_aod_support = of_property_read_bool(pdev->dev.of_node, "oplus_display_aod_support");
-	oplus_display_hbm_support = of_property_read_bool(pdev->dev.of_node, "oplus_display_hbm_support");
-	oplus_display_fppress_support = of_property_read_bool(pdev->dev.of_node, "oplus_display_fppress_support");
-	oplus_display_aod_ramless_support = of_property_read_bool(pdev->dev.of_node, "oplus_display_aod_ramless_support");
-	oplus_display_aodlight_support = of_property_read_bool(pdev->dev.of_node, "oplus_display_aodlight_support");
-	oplus_display_panelid_support = of_property_read_bool(pdev->dev.of_node, "oplus_display_panelid_support");
-	oplus_display_panelnum_support = of_property_read_bool(pdev->dev.of_node, "oplus_display_panelnum_support");
-	oplus_display_panelnum_continue_support = of_property_read_bool(pdev->dev.of_node, "oplus_display_panelnum_continue_support");
+	oplus_display_backlight_ic_support = OPLUS_DISPLAY_BOOL("oplus_display_backlight_ic_support");
+	oplus_display_cabc_support = OPLUS_DISPLAY_BOOL("oplus_display_cabc_support");
+	oplus_display_cabc_cmdq_support = OPLUS_DISPLAY_BOOL("oplus_display_cabc_cmdq_support");
+	oplus_display_bl_set_on_lcd_esd_recovery = OPLUS_DISPLAY_BOOL("oplus_display_bl_set_on_lcd_esd_recovery");
+	oplus_display_bl_set_cmdq_on_lcd_esd_recovery = OPLUS_DISPLAY_BOOL("oplus_display_bl_set_cmdq_on_lcd_esd_recovery");
+	oplus_display_mipi_before_init = OPLUS_DISPLAY_BOOL("oplus_display_mipi_before_init");
+	oplus_display_lcm_id_check_support = OPLUS_DISPLAY_BOOL("oplus_display_lcm_id_check_support");
+	oplus_display_aod_support = OPLUS_DISPLAY_BOOL("oplus_display_aod_support");
+	oplus_display_hbm_support = OPLUS_DISPLAY_BOOL("oplus_display_hbm_support");
+	oplus_display_fppress_support = OPLUS_DISPLAY_BOOL("oplus_display_fppress_support");
+	oplus_display_aod_ramless_support = OPLUS_DISPLAY_BOOL("oplus_display_aod_ramless_support");
+	oplus_display_aodlight_support = OPLUS_DISPLAY_BOOL("oplus_display_aodlight_support");
+	oplus_display_panelid_support = OPLUS_DISPLAY_BOOL("oplus_display_panelid_support");
+	oplus_display_panelnum_support = OPLUS_DISPLAY_BOOL("oplus_display_panelnum_support");
+	oplus_display_panelnum_continue_support = OPLUS_DISPLAY_BOOL("oplus_display_panelnum_continue_support");
+	if (of_property_read_bool(np, "oppo_display_aod_legacy_support")) {
+		oplus_display_aod_support = true;
+		oplus_display_aod_ramless_support = true;
+	}
 
 	of_ret = of_property_read_u32(pdev->dev.of_node, "oplus_display_esd_try_count", &oplus_display_esd_try_count);
 	if (!of_ret)

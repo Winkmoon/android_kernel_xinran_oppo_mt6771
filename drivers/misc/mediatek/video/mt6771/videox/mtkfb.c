@@ -2646,7 +2646,8 @@ static int mtkfb_probe(struct platform_device *pdev)
 	#ifdef OPLUS_BUG_STABILITY
 	oplus_mtkfb_custom_data_init(pdev);
 
-	if (oplus_display_backlight_ic_support) {
+	if (oplus_display_backlight_ic_support ||
+	    strstr(boot_command_line, "is_lm3697=")) {
 		get_backlight_ic();
 	}
 
