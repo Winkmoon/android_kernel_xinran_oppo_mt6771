@@ -782,7 +782,7 @@
 	};
 	fpc_pwr_default: fpc_pwr_default {
 		pins_cmd_dat {
-			pinmux = <PINMUX_GPIO90__FUNC_GPIO90>;
+			pinmux = <PINMUX_GPIO80__FUNC_GPIO80>;
 			slew-rate = <1>;
 			output-low;
 		};
