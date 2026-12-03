@@ -392,6 +392,7 @@ enum g_limited_idx_enum {
 	IDX_BATT_PERCENT_LIMITED,
 	IDX_BATT_OC_LIMITED,
 	IDX_PBM_LIMITED,
+	IDX_SCENE_LIMITED,
 	NUMBER_OF_LIMITED_IDX,
 };
 enum g_volt_switch_enum {

@@ -901,6 +901,42 @@ void mt_gpufreq_thermal_protect(unsigned int limited_power)
 	mutex_unlock(&mt_gpufreq_power_lock);
 }
 
+/*
+ * API : limit the GPU OPP for the userspace performance daemon.
+ *
+ * The A11 driver dropped the scene limit that the R15 hypnusd uses.
+ * Re-add the maximum-frequency part on top of the existing thermal
+ * limited-index machinery.  The minimum-frequency hint is accepted
+ * for ABI compatibility but is not enforced by this generation of
+ * the GPU DVFS driver.
+ */
+int mt_gpufreq_scene_protect(unsigned int min_freq, unsigned int max_freq)
+{
+	int i = 0;
+	bool max_done = false;
+
+	if (min_freq > max_freq) {
+		gpufreq_pr_err("@%s: invalid min:%u max:%u\n",
+			__func__, min_freq, max_freq);
+		return -EINVAL;
+	}
+
+	mutex_lock(&mt_gpufreq_lock);
+	for (i = 0; i < g_opp_idx_num; i++) {
+		if (g_opp_table[i].gpufreq_khz <= max_freq && !max_done) {
+			g_limited_idx_array[IDX_SCENE_LIMITED] = i;
+			max_done = true;
+		}
+	}
+	if (!max_done)
+		g_limited_idx_array[IDX_SCENE_LIMITED] = 0;
+
+	__mt_gpufreq_update_max_limited_idx();
+	mutex_unlock(&mt_gpufreq_lock);
+	return 0;
+}
+EXPORT_SYMBOL(mt_gpufreq_scene_protect);
+
 /* API : set limited OPP table index by PBM */
 void mt_gpufreq_set_power_limit_by_pbm(unsigned int limited_power)
 {
