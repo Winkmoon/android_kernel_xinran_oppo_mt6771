@@ -510,7 +510,8 @@ ifeq ($(CONFIG_SND_SOC_MT6359),y)
   subdir-ccflags-y += -Werror -I$(srctree)/drivers/misc/mediatek/accdet/mt6359
 endif
 
-obj-$(CONFIG_SND_SOC_ALSACODEC_TFA9890) += tfa98xx-v6/
+# The R15 vendor container uses the 2.10.1 driver layout.
+obj-$(CONFIG_SND_SOC_ALSACODEC_TFA9890) += tfa98xx-r15/
 
 #ifdef OPLUS_BUG_COMPATIBILITY
 obj-$(CONFIG_SND_SOC_CODEC_AW87339) += aw87339/
