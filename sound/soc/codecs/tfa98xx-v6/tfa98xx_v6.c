@@ -3780,11 +3780,12 @@ static int __init tfa98xx_i2c_init(void)
 	int ret = 0;
 
 #ifdef VENDOR_EDIT
-	if (get_project() == 17197) {
-		//if (!main_hwid6_val) {
-			return 0;
-		//}
-	} else {
+	/*
+	 * R15 (17197) has the TFA9890 populated and the A10 audio HAL
+	 * opens its mixer controls unconditionally.  Do not skip the
+	 * driver for this project.
+	 */
+	if (get_project() != 17197) {
 		if ((get_project() != 18311) && (get_project() != 18011) && (get_project() != 18531) &&
 			(get_project() != 18561) && (get_project() != 18161) && (get_project() != 19531)) {
 			return 0;
