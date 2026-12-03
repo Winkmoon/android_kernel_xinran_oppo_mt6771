@@ -2362,24 +2362,27 @@ static int ISP_WaitIrq(struct ISP_WAIT_IRQ_STRUCT *WaitIrq)
 			WaitIrq->EventInfo.UserKey);
 
 		/*
-		 * The A10 HAL has no error path for a missing AAO
-		 * completion: it just retries forever with a black
+		 * The A10 HAL has no error path for a missing statistics
+		 * DMA completion: it just retries forever with a black
 		 * preview.  Finish the wait for it so the camera stream
 		 * keeps running.
 		 */
 		if (WaitIrq->EventInfo.St_type == DMA_INT &&
-		    (WaitIrq->EventInfo.Status & AAO_DONE_ST)) {
+		    !(WaitIrq->EventInfo.Status &
+		      ~(AAO_DONE_ST | AFO_DONE_ST | PDO_DONE_ST |
+			PSO_DONE_ST | FLKO_DONE_ST | LCSO_DONE_ST |
+			RSSO_DONE_ST | UFGO_DONE_ST))) {
 			spin_lock_irqsave(
 				&(IspInfo.SpinLockIrq[WaitIrq->Type]),
 				flags);
 			IspInfo.IrqInfo.Status[WaitIrq->Type]
 				[WaitIrq->EventInfo.St_type]
 				[WaitIrq->EventInfo.UserKey] |=
-				AAO_DONE_ST;
+				WaitIrq->EventInfo.Status;
 			spin_unlock_irqrestore(
 				&(IspInfo.SpinLockIrq[WaitIrq->Type]),
 				flags);
-			LOG_NOTICE("force AAO_DONE for the A10 HAL\n");
+			LOG_NOTICE("force stats DMA done for the A10 HAL\n");
 			Ret = 0;
 			goto EXIT;
 		}
@@ -7709,21 +7712,25 @@ irqreturn_t ISP_Irq_CAM(enum ISP_IRQ_TYPE_ENUM irq_module)
 	spin_unlock(&(IspInfo.SpinLockIrq[module]));
 
 	/*
-	 * Shortcut for the A10 camera HAL: it waits for AAO_DONE_ST and
-	 * tears the stream down if the statistics DMA does not report it.
-	 * The AAO engine is enabled, but the A10 HAL does not reliably arm
-	 * the AAO request in every open path.  Report AAO completion on the
-	 * CAM interrupt so the HAL keeps running; the statistics buffer is
-	 * still the one the HAL queued.
+	 * Shortcut for the A10 camera HAL: it waits for statistics DMA
+	 * completions (AAO/PSO/AFO/...) and tears the stream down if one
+	 * does not report.  The A10 HAL does not reliably arm every
+	 * statistics request, so report the statistics completions on the
+	 * CAM interrupt and keep the stream running.
 	 */
-	if (!(DmaStatus & AAO_DONE_ST) &&
-	    (ISP_RD32(CAM_REG_AAO_CON(reg_module)) & 0x80000000)) {
-		static bool aao_done_logged;
+	{
+		static bool stats_done_logged;
+		unsigned int stats_done =
+			AAO_DONE_ST | AFO_DONE_ST | PDO_DONE_ST |
+			PSO_DONE_ST | FLKO_DONE_ST | LCSO_DONE_ST |
+			RSSO_DONE_ST | UFGO_DONE_ST;
 
-		DmaStatus |= AAO_DONE_ST;
-		if (!aao_done_logged) {
-			aao_done_logged = true;
-			LOG_INF("report missing AAO_DONE for the A10 HAL\n");
+		if (stats_done & ~DmaStatus) {
+			DmaStatus |= stats_done;
+			if (!stats_done_logged) {
+				stats_done_logged = true;
+				LOG_INF("report missing stats DMA for the A10 HAL\n");
+			}
 		}
 	}
 
