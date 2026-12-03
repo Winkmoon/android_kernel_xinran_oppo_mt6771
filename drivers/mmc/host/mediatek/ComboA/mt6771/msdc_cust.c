@@ -587,12 +587,15 @@ int msdc_get_ccf_clk_pointer(struct platform_device *pdev,
 		host->aes_clk_ctl = devm_clk_get(&pdev->dev,
 			MSDC0_AES_CLK_NAME);
 		if (IS_ERR(host->aes_clk_ctl)) {
-			pr_notice("[msdc%d] can not get aes clock control\n",
+			/*
+			 * The official R15 DTB only describes the
+			 * msdc0 and msdc0-hclock clocks.  The HW FDE
+			 * path still works, so do not fail probe.
+			 */
+			pr_notice("[msdc%d] no aes clock control\n",
 				pdev->id);
-			WARN_ON(1);
-			return 1;
-		}
-		if (clk_prepare_enable(host->aes_clk_ctl)) {
+			host->aes_clk_ctl = NULL;
+		} else if (clk_prepare_enable(host->aes_clk_ctl)) {
 			pr_notice(
 				"[msdc%d] can not prepare aes clock control\n",
 				pdev->id);
