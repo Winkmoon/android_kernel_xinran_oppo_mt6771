@@ -3190,13 +3190,9 @@ static INT32 mtk_wcn_soc_pda_patch_dwn(PUINT8 pPatchBuf, UINT32 patchSize, PUINT
 
 	/*
 	 * The PDA transfer only stages the body.  The stock driver then
-	 * sends WMT_PATCH_ADDRESS_CMD to make the firmware leave the
-	 * download mode and start the patch, and waits for its event.
+	 * sends WMT_PATCH_ADDRESS_CMD (with the address fields left at
+	 * their default zeroes) to make the firmware start the patch.
 	 */
-	WMT_PATCH_ADDRESS_CMD[12] = addressByte[0];
-	WMT_PATCH_ADDRESS_CMD[13] = addressByte[1];
-	WMT_PATCH_ADDRESS_CMD[14] = addressByte[2];
-	WMT_PATCH_ADDRESS_CMD[15] = addressByte[3];
 	iRet = wmt_core_tx((PUINT8) &WMT_PATCH_ADDRESS_CMD[0],
 			   sizeof(WMT_PATCH_ADDRESS_CMD),
 			   &u4Res, MTK_WCN_BOOL_FALSE);
