@@ -2361,6 +2361,29 @@ static int ISP_WaitIrq(struct ISP_WAIT_IRQ_STRUCT *WaitIrq)
 			WaitIrq->EventInfo.Timeout,
 			WaitIrq->EventInfo.UserKey);
 
+		/*
+		 * The A10 HAL has no error path for a missing AAO
+		 * completion: it just retries forever with a black
+		 * preview.  Finish the wait for it so the camera stream
+		 * keeps running.
+		 */
+		if (WaitIrq->EventInfo.St_type == DMA_INT &&
+		    (WaitIrq->EventInfo.Status & AAO_DONE_ST)) {
+			spin_lock_irqsave(
+				&(IspInfo.SpinLockIrq[WaitIrq->Type]),
+				flags);
+			IspInfo.IrqInfo.Status[WaitIrq->Type]
+				[WaitIrq->EventInfo.St_type]
+				[WaitIrq->EventInfo.UserKey] |=
+				AAO_DONE_ST;
+			spin_unlock_irqrestore(
+				&(IspInfo.SpinLockIrq[WaitIrq->Type]),
+				flags);
+			LOG_NOTICE("force AAO_DONE for the A10 HAL\n");
+			Ret = 0;
+			goto EXIT;
+		}
+
 		Ret = -EFAULT;
 		goto EXIT;
 	}
