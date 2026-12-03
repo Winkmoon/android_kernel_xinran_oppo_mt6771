@@ -64,7 +64,7 @@
 #ifdef VENDOR_EDIT
 /* Add by LiuBin for register device info at 20160616 */
 #define DEVICE_VERSION_IMX476     "imx476"
-extern void register_imgsensor_deviceinfo(char *name, char *version, u8 module_id);
+extern void Oplusimgsensor_Registdeviceinfo(char *name, char *version, u8 module_id);
 static kal_uint8 deviceInfo_register_value = 0x00;
 /*Feng.Hu@Camera.Driver 20171230 add for imx476 0.9cut and 0.91cut*/
 #define IMX476_VER_90CUT 0x01
@@ -1725,7 +1725,7 @@ static kal_uint32 get_imgsensor_id(UINT32 *sensor_id)
 				imgsensor_info.module_id = read_module_id();
 				#ifdef VENDOR_EDIT
 				if(deviceInfo_register_value == 0x00){
-					register_imgsensor_deviceinfo("Cam_f", DEVICE_VERSION_IMX476, imgsensor_info.module_id);
+					Oplusimgsensor_Registdeviceinfo("Cam_f", DEVICE_VERSION_IMX476, imgsensor_info.module_id);
 					deviceInfo_register_value = 0x01;
 				}
 				#endif

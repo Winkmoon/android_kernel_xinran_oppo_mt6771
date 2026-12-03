@@ -62,7 +62,7 @@ static kal_uint32 streaming_control(kal_bool enable);
 #ifdef VENDOR_EDIT
 /* Add by LiuBin for register device info at 20160616 */
 #define DEVICE_VERSION_S5K3P9SX    "s5k3p9sx"
-extern void register_imgsensor_deviceinfo(char *name, char *version, u8 module_id);
+extern void Oplusimgsensor_Registdeviceinfo(char *name, char *version, u8 module_id);
 static kal_uint8 deviceInfo_register_value = 0x00;
 
 #endif
@@ -4272,7 +4272,7 @@ static kal_uint32 get_imgsensor_id(UINT32 *sensor_id)
 				#ifdef VENDOR_EDIT
 				imgsensor_info.module_id = read_module_id();
 				if (deviceInfo_register_value == 0x00) {
-					register_imgsensor_deviceinfo("Cam_b", DEVICE_VERSION_S5K3P9SX, imgsensor_info.module_id);
+					Oplusimgsensor_Registdeviceinfo("Cam_b", DEVICE_VERSION_S5K3P9SX, imgsensor_info.module_id);
 					deviceInfo_register_value = 0x01;
 				}
 				#endif
