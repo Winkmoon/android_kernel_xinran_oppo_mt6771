@@ -4031,6 +4031,7 @@ rerun :
 
 static const struct of_device_id bq27541_match[] = {
 	{ .compatible = "oplus,bq27541-battery"},
+	{ .compatible = "oppo,bq27541-battery"},
 	{ },
 };
 

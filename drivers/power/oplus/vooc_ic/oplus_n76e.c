@@ -684,6 +684,7 @@ static int n76e_driver_probe(struct i2c_client *client, const struct i2c_device_
   *********************************************************/
 static const struct of_device_id n76e_match[] = {
 	{ .compatible = "oplus,n76e-fastcg"},
+	{ .compatible = "oppo,n76e-fastcg"},
 	{ },
 };
 

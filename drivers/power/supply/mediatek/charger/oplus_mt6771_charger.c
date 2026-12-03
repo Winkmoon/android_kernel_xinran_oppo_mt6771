@@ -1569,6 +1569,8 @@ static void oplus_charger_shutdown(struct platform_device *dev)
 
 static const struct of_device_id oplus_charger_of_match[] = {
 	{.compatible = "mediatek,oplus-charger",},
+	/* R15 official DTBO uses the A10 name. */
+	{.compatible = "mediatek,oppo-charger",},
 	{},
 };
 

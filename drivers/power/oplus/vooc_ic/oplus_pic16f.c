@@ -543,6 +543,7 @@ static int pic16f_driver_probe(struct i2c_client *client, const struct i2c_devic
 
 static const struct of_device_id pic16f_match[] = {
 	{ .compatible = "oplus,pic16f-fastcg"},
+	{ .compatible = "oppo,pic16f-fastcg"},
 	{ },
 };
 

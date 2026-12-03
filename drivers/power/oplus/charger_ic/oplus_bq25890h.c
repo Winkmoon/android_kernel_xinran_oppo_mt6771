@@ -1827,6 +1827,7 @@ static void bq25890h_reset(struct i2c_client *client)
 
 static const struct of_device_id bq25890h_match[] = {
 	{ .compatible = "oplus,bq25890h-charger"},
+	{ .compatible = "oppo,bq25890h-charger"},
 	{ },
 };
 

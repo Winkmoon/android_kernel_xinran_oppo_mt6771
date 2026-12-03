@@ -906,6 +906,7 @@ static int stm8s_driver_probe(struct i2c_client *client,
   *********************************************************/
 static const struct of_device_id stm8s_match[] = {
 	{ .compatible = "oplus,stm8s-fastcg"},
+	{ .compatible = "oppo,stm8s-fastcg"},
 	{ },
 };
 

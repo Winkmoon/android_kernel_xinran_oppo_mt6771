@@ -1623,6 +1623,7 @@ static void bq24190_reset(struct i2c_client *client)
 
 static const struct of_device_id bq24190_match[] = {
 	{ .compatible = "oplus,bq24190-charger"},
+	{ .compatible = "oppo,bq24190-charger"},
 	{ },
 };
 
