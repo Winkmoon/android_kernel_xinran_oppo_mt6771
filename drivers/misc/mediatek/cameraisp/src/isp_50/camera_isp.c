@@ -618,6 +618,13 @@ static struct ISP_RAW_INT_STATUS g_ISPIntStatus_SMI[ISP_IRQ_TYPE_AMOUNT];
 
 static unsigned int g_DmaErr_CAM[ISP_IRQ_TYPE_AMOUNT][_cam_max_] = {{0} };
 
+/*
+ * The A10 camera HAL uses ISP_CMD_NOTE_CQTHR0_BASE to tell the kernel
+ * where its CQ0 command buffers live.  Keep the addresses so the
+ * compatibility ioctl can preserve the HAL's device-info contract.
+ */
+static unsigned int g_cqBaseAddr[ISP_CAM_C_IDX + 1][13] = { {0} };
+
 #define SUPPORT_MAX_IRQ 32
 struct ISP_INFO_STRUCT {
 	spinlock_t                      SpinLockIspRef;
@@ -4013,6 +4020,28 @@ static long ISP_ioctl(struct file *pFile, unsigned int Cmd, unsigned long Param)
 			    lock_reg.CAM_REG_CTL_EN2[Dapc_Reg[0]]);
 		}
 		break;
+	case ISP_NOTE_CQTHR0_BASE: {
+		unsigned int cq0_data[ISP_CAM_C_IDX + 1][2] = {{0} };
+
+		if (copy_from_user(cq0_data, (void *)Param,
+			sizeof(cq0_data)) != 0) {
+			LOG_NOTICE("get ISP_NOTE_CQTHR0_BASE from user fail\n");
+			Ret = -EFAULT;
+			break;
+		}
+
+		for (i = ISP_CAM_A_IDX; i <= ISP_CAM_C_IDX; i++) {
+			unsigned int cam = cq0_data[i][0];
+
+			if ((cam >= ISP_CAM_A_IDX) &&
+			    (cam <= ISP_CAM_C_IDX) && (cq0_data[i][1] != 0)) {
+				g_cqBaseAddr[cam][0] = cq0_data[i][1];
+				LOG_INF("CQ0 base cam%d:0x%x\n",
+					cam, cq0_data[i][1]);
+			}
+		}
+		break;
+	}
 	default:
 	{
 		LOG_NOTICE("Unknown Cmd(%d)\n", Cmd);
@@ -4340,6 +4369,7 @@ static long ISP_ioctl_compat(
 	case ISP_SET_PM_QOS:
 	case ISP_GET_INT_ERR:
 	case ISP_SET_SEC_DAPC_REG:
+	case ISP_NOTE_CQTHR0_BASE:
 		return filp->f_op->unlocked_ioctl(filp, cmd, arg);
 	default:
 		return -ENOIOCTLCMD;

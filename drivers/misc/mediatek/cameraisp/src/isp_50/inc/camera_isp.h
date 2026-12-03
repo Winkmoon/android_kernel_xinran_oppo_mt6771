@@ -623,7 +623,8 @@ enum ISP_CMD_ENUM {
 	ISP_CMD_SET_MEM_INFO,
 	ISP_CMD_SET_PM_QOS,
 	ISP_CMD_SET_PM_QOS_INFO,
-	ISP_CMD_SET_SEC_DAPC_REG
+	ISP_CMD_SET_SEC_DAPC_REG,
+	ISP_CMD_NOTE_CQTHR0_BASE
 };
 
 enum ISP_HALT_DMA_ENUM {
@@ -722,6 +723,14 @@ enum ISP_HALT_DMA_ENUM {
 
 #define ISP_SET_SEC_DAPC_REG        \
 	_IOW(ISP_MAGIC, ISP_CMD_SET_SEC_DAPC_REG, unsigned int)
+
+/*
+ * The A10 camera HAL reports the CQ0 base addresses through ioctl 38.
+ * The pointer is encoded in the ioctl size, the actual payload is
+ * CAM_MAX * 2 unsigned integers.
+ */
+#define ISP_NOTE_CQTHR0_BASE        \
+	_IOWR(ISP_MAGIC, ISP_CMD_NOTE_CQTHR0_BASE, unsigned int*)
 
 #ifdef CONFIG_COMPAT
 #define COMPAT_ISP_READ_REGISTER    \
