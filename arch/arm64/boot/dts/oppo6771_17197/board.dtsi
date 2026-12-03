@@ -1253,3 +1253,88 @@
 		};
 	};
 };
+
+/* USB ID / OTG detection (GPIO41) as used by the stock R15 build. */
+&otg_iddig {
+	compatible = "mediatek,usb_iddig_bi_eint";
+	pinctrl-names = "id_default", "id_init", "id_output_low";
+	pinctrl-0 = <&iddig_default>;
+	pinctrl-1 = <&gpio41_mode1_iddig>;
+	pinctrl-2 = <&gpio41_gpio_mode>;
+	status = "okay";
+	qcom,otg_switch_gpio = <41>;
+};
+
+&pio {
+	iddig_default: id_default {
+	};
+
+	gpio41_mode1_iddig: id_init {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO41__FUNC_IDDIG>;
+			slew-rate = <0>;
+			bias-pull-up = <101>;
+		};
+	};
+
+	gpio41_gpio_mode: id_output_low {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO41__FUNC_GPIO41>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+};
+
+/* Fuel-gauge I2C6 bus recovery (SDA GPIO12). */
+&i2c6 {
+	pinctrl-names = "i2c-state", "output-low-state";
+	pinctrl-0 = <&i2c6_i2c_state>;
+	pinctrl-1 = <&i2c6_output_low_state>;
+};
+
+&pio {
+	i2c6_i2c_state: i2c6_sda_i2c_state {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO12__FUNC_SDA6>;
+			slew-rate = <0>;
+			bias-disable;
+		};
+	};
+
+	i2c6_output_low_state: i2c6_sda_output_low_state {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO12__FUNC_GPIO12>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+};
+
+/* Debug UART on GPIO95/GPIO96, as configured by the stock build. */
+&apuart0 {
+	pinctrl-names = "uart0_rx_gpio", "uart0_tx_gpio";
+	pinctrl-0 = <&uart0_rx_gpio_input>;
+	pinctrl-1 = <&uart0_tx_gpio_input>;
+	status = "okay";
+};
+
+&pio {
+	uart0_rx_gpio_input: uart0_rx_gpio@gpio95 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO95__FUNC_GPIO95>;
+			input-enable;
+			slew-rate = <0>;
+			bias-disable;
+		};
+	};
+
+	uart0_tx_gpio_input: uart0_tx_gpio@gpio96 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO96__FUNC_GPIO96>;
+			input-enable;
+			slew-rate = <0>;
+			bias-disable;
+		};
+	};
+};
