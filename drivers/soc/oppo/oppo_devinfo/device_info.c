@@ -629,6 +629,8 @@ static int main_hwid_init(struct device_info *const device_info)
 	np = device_info->dev->of_node;
 
 	device_info->main_hw_id5 = of_get_named_gpio(np, "aboard-gpio2", 0);
+	if (device_info->main_hw_id5 < 0)
+		device_info->main_hw_id5 = of_get_named_gpio(np, "Hw,main_hwid_5", 0);
 	if(device_info->main_hw_id5 < 0) {
 		dev_msg("main_hwid_gpio5 not specified\n");
 		ret = -1;
@@ -641,6 +643,8 @@ static int main_hwid_init(struct device_info *const device_info)
 		}
 	}
 	device_info->main_hw_id6 = of_get_named_gpio(np, "aboard-gpio3", 0);
+	if (device_info->main_hw_id6 < 0)
+		device_info->main_hw_id6 = of_get_named_gpio(np, "Hw,main_hwid_6", 0);
 	if(device_info->main_hw_id6 < 0 ) {
 		dev_msg("main_hw_id6 not specified\n");
 		ret = -1;
@@ -677,6 +681,8 @@ static int main_hwid_init(struct device_info *const device_info)
 	}
 
 	device_info->hw_main_id5_active = pinctrl_lookup_state(device_info->p_ctrl, "aboard_gpio2_active");
+	if (IS_ERR_OR_NULL(device_info->hw_main_id5_active))
+		device_info->hw_main_id5_active = pinctrl_lookup_state(device_info->p_ctrl, "hw_main_id5_active");
 	if (IS_ERR_OR_NULL(device_info->hw_main_id5_active)) {
 		 dev_msg("Failed to get hw_main_id5_active\n");
 		 ret = -1;
@@ -686,6 +692,8 @@ static int main_hwid_init(struct device_info *const device_info)
 	}
 
 	device_info->hw_main_id6_active = pinctrl_lookup_state(device_info->p_ctrl, "aboard_gpio3_active");
+	if (IS_ERR_OR_NULL(device_info->hw_main_id6_active))
+		device_info->hw_main_id6_active = pinctrl_lookup_state(device_info->p_ctrl, "hw_main_id6_active");
 	if (IS_ERR_OR_NULL(device_info->hw_main_id6_active)) {
 		dev_msg("Failed to get hw_main_id6_active\n");
 		ret = -1;
@@ -785,6 +793,8 @@ static int devinfo_remove(struct platform_device *dev)
 
 static struct of_device_id devinfo_id[] = {
 	{.compatible = "oppo-devinfo",},
+	/* R15 official DTBO uses the A10 compatible string. */
+	{.compatible = "oppo, device_info",},
 	{},
 };
 
