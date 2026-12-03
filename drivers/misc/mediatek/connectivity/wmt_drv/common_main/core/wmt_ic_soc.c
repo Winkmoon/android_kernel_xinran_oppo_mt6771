@@ -3189,33 +3189,10 @@ static INT32 mtk_wcn_soc_pda_patch_dwn(PUINT8 pPatchBuf, UINT32 patchSize, PUINT
 		return -1;
 
 	/*
-	 * The PDA transfer only stages the body.  The stock driver then
-	 * sends WMT_PATCH_ADDRESS_CMD (with the address fields left at
-	 * their default zeroes) to make the firmware start the patch.
+	 * The stock PDA path returns as soon as the body is sent.  The
+	 * following WMT reset command in init_table_3 is what starts the
+	 * patched firmware; there is no extra address command here.
 	 */
-	iRet = wmt_core_tx((PUINT8) &WMT_PATCH_ADDRESS_CMD[0],
-			   sizeof(WMT_PATCH_ADDRESS_CMD),
-			   &u4Res, MTK_WCN_BOOL_FALSE);
-	if (iRet || (u4Res != sizeof(WMT_PATCH_ADDRESS_CMD))) {
-		WMT_ERR_FUNC("wmt_core: PDA address CMD fail(%d), size(%d)\n",
-			     iRet, u4Res);
-		return -1;
-	}
-
-	osal_memset(evtBuf, 0, sizeof(evtBuf));
-	iRet = wmt_core_rx(evtBuf, sizeof(WMT_PATCH_ADDRESS_EVT), &u4Res);
-	if (iRet || (u4Res != sizeof(WMT_PATCH_ADDRESS_EVT))) {
-		WMT_ERR_FUNC("wmt_core: PDA address EVT fail(%d), size(%d)\n",
-			     iRet, u4Res);
-		return -1;
-	}
-
-	if (osal_memcmp(evtBuf, WMT_PATCH_ADDRESS_EVT,
-			sizeof(WMT_PATCH_ADDRESS_EVT)) != 0) {
-		WMT_ERR_FUNC("wmt_core: PDA address EVT compare fail\n");
-		return -1;
-	}
-
 	return 0;
 }
 
