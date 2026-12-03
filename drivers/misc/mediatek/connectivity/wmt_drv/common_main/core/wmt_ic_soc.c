@@ -1293,12 +1293,17 @@ static INT32 mtk_wcn_soc_sw_init(P_WMT_HIF_CONF pWmtHifConf)
 		}
 		if (patch_index == (patch_num - 1))
 			WMT_STEP_DO_ACTIONS_FUNC(STEP_TRIGGER_POINT_POWER_ON_BEFORE_CONNSYS_RESET);
+	}
 
-		iRet = wmt_core_init_script(init_table_3, osal_array_size(init_table_3));
-		if (iRet) {
-			WMT_ERR_FUNC("init_table_3 fail(%d)\n", iRet);
-			return -8;
-		}
+	/*
+	 * The stock sequence downloads every ROM patch first and only
+	 * then resets the core.  Running init_table_3 after each patch
+	 * leaves the second patch unloaded and the core unresponsive.
+	 */
+	iRet = wmt_core_init_script(init_table_3, osal_array_size(init_table_3));
+	if (iRet) {
+		WMT_ERR_FUNC("init_table_3 fail(%d)\n", iRet);
+		return -8;
 	}
 
 #if CFG_WMT_PATCH_DL_OPTM
