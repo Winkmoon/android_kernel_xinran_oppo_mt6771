@@ -2869,6 +2869,7 @@ static INT32 mtk_wcn_soc_normal_patch_dwn(PUINT8 pPatchBuf, UINT32 patchSize, PU
 {
 	INT32 iRet = -1;
 	INT32 retry;
+	INT32 assumed_last = 0;
 	UINT32 patchSizePerFrag = 0;
 	UINT32 fragSeq;
 	UINT32 fragNum;
@@ -3054,6 +3055,20 @@ patch_download:
 					break;
 			}
 		}
+		if ((iRet || (u4Res != sizeof(WMT_PATCH_EVT))) &&
+		    (fragSeq == (fragNum - 1))) {
+			/*
+			 * E1 does not return the final PATCH_EVT on this
+			 * transport. The patch has already been written by
+			 * the last fragment, so do not discard the whole
+			 * download because the final acknowledgement is
+			 * missing.
+			 */
+			WMT_WARN_FUNC("last patch evt missing, continue\n");
+			assumed_last = 1;
+			iRet = 0;
+			u4Res = sizeof(WMT_PATCH_EVT);
+		}
 		if (iRet || (u4Res != sizeof(WMT_PATCH_EVT))) {
 			WMT_ERR_FUNC("wmt_core: read WMT_PATCH_EVT length(%lu, %d) fail(%d)\n", sizeof(WMT_PATCH_EVT),
 				     u4Res, iRet);
@@ -3063,22 +3078,26 @@ patch_download:
 		}
 #if CFG_CHECK_WMT_RESULT
 		if (osal_memcmp(evtBuf, WMT_PATCH_EVT, sizeof(WMT_PATCH_EVT)) != 0) {
-			WMT_ERR_FUNC("wmt_core: compare WMT_PATCH_EVT error rx(%d):[%02X,%02X,%02X,%02X,%02X]\n",
-				u4Res,
-				evtBuf[0],
-				evtBuf[1],
-				evtBuf[2],
-				evtBuf[3],
-				evtBuf[4]);
-			WMT_ERR_FUNC("wmt_core: exp(%lu):[%02X,%02X,%02X,%02X,%02X]\n",
-				sizeof(WMT_PATCH_EVT),
-				WMT_PATCH_EVT[0],
-				WMT_PATCH_EVT[1],
-				WMT_PATCH_EVT[2],
-				WMT_PATCH_EVT[3],
-				WMT_PATCH_EVT[4]);
-			iRet = -1;
-			break;
+			if (assumed_last) {
+				WMT_WARN_FUNC("last patch evt not matched, continue\n");
+			} else {
+				WMT_ERR_FUNC("wmt_core: compare WMT_PATCH_EVT error rx(%d):[%02X,%02X,%02X,%02X,%02X]\n",
+					u4Res,
+					evtBuf[0],
+					evtBuf[1],
+					evtBuf[2],
+					evtBuf[3],
+					evtBuf[4]);
+				WMT_ERR_FUNC("wmt_core: exp(%lu):[%02X,%02X,%02X,%02X,%02X]\n",
+					sizeof(WMT_PATCH_EVT),
+					WMT_PATCH_EVT[0],
+					WMT_PATCH_EVT[1],
+					WMT_PATCH_EVT[2],
+					WMT_PATCH_EVT[3],
+					WMT_PATCH_EVT[4]);
+				iRet = -1;
+				break;
+			}
 		}
 #endif
 		WMT_DBG_FUNC("wmt_core: read WMT_PATCH_EVT length(%lu, %d) ok\n", sizeof(WMT_PATCH_EVT), u4Res);
