@@ -120,7 +120,7 @@ static u32 target_clk;
 #define ISP_DEV_NAME                "camera-isp"
 #define SMI_LARB_MMU_CTL            (1)
 /*#define ENABLE_WAITIRQ_LOG*/ /* wait irq debug logs */
-/*#define ENABLE_STT_IRQ_LOG*/  /*show STT irq debug logs */
+/* #define ENABLE_STT_IRQ_LOG show STT irq debug logs */
 
 /* Queue timestamp for deque. Update when non-drop frame @SOF */
 #define TIMESTAMP_QUEUE_EN          (0)
@@ -1509,7 +1509,17 @@ static int ISP_ReadReg(struct ISP_REG_IO_STRUCT *pRegIo)
 		return -EFAULT;
 	}
 
-	switch (pData->module) {
+	/*
+	 * pData is a user pointer.  Do not dereference it in kernel mode:
+	 * a debug ioctl with a bad/unmapped user pointer otherwise takes
+	 * the whole phone down with a kernel paging fault.
+	 */
+	if (get_user(reg.module, (unsigned int *)&pData->module) != 0) {
+		LOG_NOTICE("get_user module failed\n");
+		return -EFAULT;
+	}
+
+	switch (reg.module) {
 	case ISP_CAM_A_IDX:
 		regBase = ISP_CAM_A_BASE;
 		break;
@@ -1541,7 +1551,7 @@ static int ISP_ReadReg(struct ISP_REG_IO_STRUCT *pRegIo)
 		regBase = ISP_CAM_UNI_BASE;
 		break;
 	default:
-		LOG_NOTICE("Unsupported module(%x) !!!\n", pData->module);
+		LOG_NOTICE("Unsupported module(%x) !!!\n", reg.module);
 		Ret = -EFAULT;
 		goto EXIT;
 	}
@@ -2146,39 +2156,32 @@ static int ISP_WaitIrq(struct ISP_WAIT_IRQ_STRUCT *WaitIrq)
 	}
 #endif
 
+
 	/*
-	 * The A10 AAO statistics thread waits for AAO_DONE_ST, but the A10 HAL
-	 * does not always set the AAO bit in CAM_REG_CTL_DMA_EN.  Without it the
-	 * statistics DMA never finishes and every AAO wait times out.  The AAO
-	 * engine itself is already enabled by ISP_ConfigDMAControl(), so make
-	 * sure the DMA request bit is set before sleeping.
+	 * The A10 HAL asks for statistics DMA completions but does not always
+	 * set the matching CAM_REG_CTL_DMA_EN request bits.  Enable the engine
+	 * here; completion is still reported only by the real hardware IRQ.
 	 */
 	if (WaitIrq->EventInfo.St_type == DMA_INT &&
 	    WaitIrq->Type <= ISP_IRQ_TYPE_INT_CAM_C_ST) {
 		unsigned int dma_en;
-		unsigned int dma_new;
 		unsigned int dma_want = 0;
+		unsigned int status = WaitIrq->EventInfo.Status;
 
-		if (WaitIrq->EventInfo.Status & AAO_DONE_ST)
-			dma_want |= 0x20;	/* AAO */
-		if (WaitIrq->EventInfo.Status & AFO_DONE_ST)
-			dma_want |= 0x08;	/* AFO */
-		if (WaitIrq->EventInfo.Status & PDO_DONE_ST)
-			dma_want |= 0x400;	/* PDO */
-		if (WaitIrq->EventInfo.Status & PSO_DONE_ST)
-			dma_want |= 0x40;	/* PSO */
+		if (status & AAO_DONE_ST)
+			dma_want |= 0x20; /* AAO */
+		if (status & AFO_DONE_ST)
+			dma_want |= 0x08; /* AFO */
+		if (status & PDO_DONE_ST)
+			dma_want |= 0x400; /* PDO */
+		if (status & PSO_DONE_ST)
+			dma_want |= 0x40; /* PSO */
 
-		dma_en = ISP_RD32(CAM_REG_CTL_DMA_EN(WaitIrq->Type));
-		dma_new = dma_en | dma_want;
-		if (dma_new != dma_en) {
-			static bool dma_en_logged;
-
-			ISP_WR32(CAM_REG_CTL_DMA_EN(WaitIrq->Type), dma_new);
-			if (!dma_en_logged) {
-				dma_en_logged = true;
-				LOG_INF("enable A10 stats DMA:0x%x -> 0x%x\n",
-					dma_en, dma_new);
-			}
+		if (dma_want) {
+			dma_en = ISP_RD32(CAM_REG_CTL_DMA_EN(WaitIrq->Type));
+			if ((dma_en | dma_want) != dma_en)
+				ISP_WR32(CAM_REG_CTL_DMA_EN(WaitIrq->Type),
+					dma_en | dma_want);
 		}
 	}
 
@@ -2361,32 +2364,8 @@ static int ISP_WaitIrq(struct ISP_WAIT_IRQ_STRUCT *WaitIrq)
 			WaitIrq->EventInfo.Timeout,
 			WaitIrq->EventInfo.UserKey);
 
-		/*
-		 * The A10 HAL has no error path for a missing statistics
-		 * DMA completion: it just retries forever with a black
-		 * preview.  Finish the wait for it so the camera stream
-		 * keeps running.
-		 */
-		if (WaitIrq->EventInfo.St_type == DMA_INT &&
-		    !(WaitIrq->EventInfo.Status &
-		      ~(AAO_DONE_ST | AFO_DONE_ST | PDO_DONE_ST |
-			PSO_DONE_ST | FLKO_DONE_ST | LCSO_DONE_ST |
-			RSSO_DONE_ST | UFGO_DONE_ST))) {
-			spin_lock_irqsave(
-				&(IspInfo.SpinLockIrq[WaitIrq->Type]),
-				flags);
-			IspInfo.IrqInfo.Status[WaitIrq->Type]
-				[WaitIrq->EventInfo.St_type]
-				[WaitIrq->EventInfo.UserKey] |=
-				WaitIrq->EventInfo.Status;
-			spin_unlock_irqrestore(
-				&(IspInfo.SpinLockIrq[WaitIrq->Type]),
-				flags);
-			LOG_NOTICE("force stats DMA done for the A10 HAL\n");
-			Ret = 0;
-			goto EXIT;
-		}
 
+		Ret = -EFAULT;
 		Ret = -EFAULT;
 		goto EXIT;
 	}
@@ -7711,28 +7690,6 @@ irqreturn_t ISP_Irq_CAM(enum ISP_IRQ_TYPE_ENUM irq_module)
 	WarnStatus_2 = ISP_RD32(CAM_REG_CTL_RAW_INT3_STATUS(reg_module));
 	spin_unlock(&(IspInfo.SpinLockIrq[module]));
 
-	/*
-	 * Shortcut for the A10 camera HAL: it waits for statistics DMA
-	 * completions (AAO/PSO/AFO/...) and tears the stream down if one
-	 * does not report.  The A10 HAL does not reliably arm every
-	 * statistics request, so report the statistics completions on the
-	 * CAM interrupt and keep the stream running.
-	 */
-	{
-		static bool stats_done_logged;
-		unsigned int stats_done =
-			AAO_DONE_ST | AFO_DONE_ST | PDO_DONE_ST |
-			PSO_DONE_ST | FLKO_DONE_ST | LCSO_DONE_ST |
-			RSSO_DONE_ST | UFGO_DONE_ST;
-
-		if (stats_done & ~DmaStatus) {
-			DmaStatus |= stats_done;
-			if (!stats_done_logged) {
-				stats_done_logged = true;
-				LOG_INF("report missing stats DMA for the A10 HAL\n");
-			}
-		}
-	}
 
 	ErrStatus = IrqStatus & IspInfo.IrqInfo.ErrMask[module][SIGNAL_INT];
 	WarnStatus = IrqStatus & IspInfo.IrqInfo.WarnMask[module][SIGNAL_INT];
@@ -7951,32 +7908,19 @@ irqreturn_t ISP_Irq_CAM(enum ISP_IRQ_TYPE_ENUM irq_module)
 		ISP_WR32(CAM_REG_CTL_RAW_INT_EN(reg_module), IrqEnableNew);
 
 		/*
-		 * The A10 camera HAL waits for AAO/AFO/PDO/PSO DMA completion
-		 * through ISP_WaitIrq, but it does not program the DMA interrupt
-		 * enable register itself.  The A11 HAL does that in userspace, so
-		 * this driver never touched RAW_INT2_EN.  Keep the statistics DMA
-		 * interrupts enabled here, otherwise every AAO wait times out and
-		 * the HAL stops queueing frames (CAMA Lost p1 done).
+		 * Keep the statistics completion interrupts armed.  The A10 HAL
+		 * waits on them through ISP_WaitIrq, but the completion is only
+		 * delivered if RAW_INT2_EN is set.
 		 */
 		{
 			unsigned int dma_irq_en;
-			unsigned int dma_irq_new;
-			static bool dma_irq_logged;
 
 			dma_irq_en = ISP_RD32(
 				CAM_REG_CTL_RAW_INT2_EN(reg_module));
-			dma_irq_new = dma_irq_en |
-				AAO_DONE_ST | AFO_DONE_ST |
+			dma_irq_en |= AAO_DONE_ST | AFO_DONE_ST |
 				PDO_DONE_ST | PSO_DONE_ST;
-			if (dma_irq_new != dma_irq_en) {
-				ISP_WR32(CAM_REG_CTL_RAW_INT2_EN(reg_module),
-					dma_irq_new);
-				if (!dma_irq_logged) {
-					dma_irq_logged = true;
-					LOG_INF("enable A10 stats DMA irq:0x%x\n",
-						dma_irq_new);
-				}
-			}
+			ISP_WR32(CAM_REG_CTL_RAW_INT2_EN(reg_module),
+				dma_irq_en);
 		}
 
 		IspInfo.IrqCntInfo.m_err_int_mark[module] = 0;
