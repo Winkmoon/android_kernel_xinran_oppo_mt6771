@@ -11,6 +11,11 @@
  * product build.prop.  The replacement comes from UTS_RELEASE, which is
  * generated from the kernel version being built, so no version string is
  * hard-coded here.
+ *
+ * Local versions can change the length of UTS_RELEASE.  The read buffer
+ * is adjusted for that case and the file offset is rewound by the number
+ * of bytes that did not fit in a full read buffer, so the next read
+ * continues at the correct original file position.
  */
 #include <generated/utsrelease.h>
 #include <linux/fs.h>
@@ -22,7 +27,7 @@
 #include <linux/uaccess.h>
 
 #define OPPO_BUILD_PROP		"build.prop"
-#define OPPO_BUILD_PROP_MAX	4096
+#define OPPO_BUILD_PROP_MAX	8192
 #define OPPO_KERNEL_ID_PREFIX	"ro.build.kernel.id="
 #define OPPO_KERNEL_ID_PREFIX_LEN \
 	(sizeof(OPPO_KERNEL_ID_PREFIX) - 1)
@@ -30,6 +35,7 @@
 struct oppo_kernel_id_read {
 	char __user *buf;
 	size_t count;
+	loff_t *ppos;
 	bool target;
 };
 
@@ -42,6 +48,10 @@ static int oppo_kernel_id_entry(struct kretprobe_instance *ri,
 	const char *parent;
 
 	ctx->target = false;
+
+	/* Only user reads need a buffer rewrite; kernel_read uses KERNEL_DS. */
+	if (get_fs() == KERNEL_DS)
+		return 0;
 
 	if (!file || !file->f_path.dentry)
 		return 0;
@@ -64,6 +74,7 @@ static int oppo_kernel_id_entry(struct kretprobe_instance *ri,
 
 	ctx->buf = (char __user *)regs->regs[1];
 	ctx->count = (size_t)regs->regs[2];
+	ctx->ppos = (loff_t *)regs->regs[3];
 	if (!ctx->buf || ctx->count < OPPO_KERNEL_ID_PREFIX_LEN)
 		return 0;
 
@@ -76,20 +87,32 @@ static int oppo_kernel_id_ret(struct kretprobe_instance *ri,
 {
 	struct oppo_kernel_id_read *ctx = (void *)ri->data;
 	ssize_t ret = (ssize_t)regs->regs[0];
-	size_t n, new_len;
+	size_t n, new_len, old_len, line_off, tail_off, tail_len;
+	size_t out_len, copy_len, drop = 0;
+	ssize_t delta;
 	char *tmp, *prop, *value, *end;
 	bool changed = false;
 
 	if (!ctx->target || ret <= 0)
 		return 0;
 
+	/*
+	 * A single property read is much smaller than this.  Skip larger
+	 * reads instead of truncating data that does not fit in the buffer.
+	 */
+	if ((size_t)ret > OPPO_BUILD_PROP_MAX)
+		return 0;
+
 	n = min_t(size_t, (size_t)ret, ctx->count);
+	n = min_t(size_t, n, OPPO_BUILD_PROP_MAX);
 	if (n < OPPO_KERNEL_ID_PREFIX_LEN)
 		return 0;
-	n = min_t(size_t, n, OPPO_BUILD_PROP_MAX);
 
-	/* Room for the NUL used by strstr()/strlen(). */
-	tmp = kmalloc(n + 1, GFP_ATOMIC);
+	new_len = strlen(UTS_RELEASE);
+	if (new_len > ctx->count)
+		return 0;
+
+	tmp = kmalloc(n + new_len + 2, GFP_ATOMIC);
 	if (!tmp)
 		return 0;
 
@@ -105,31 +128,76 @@ static int oppo_kernel_id_ret(struct kretprobe_instance *ri,
 		return 0;
 	}
 
+	line_off = prop - tmp;
 	value = prop + OPPO_KERNEL_ID_PREFIX_LEN;
 	end = value;
 	while (*end && *end != '\n' && *end != '\r')
 		end++;
 
-	new_len = strlen(UTS_RELEASE);
+	old_len = end - value;
+	delta = (ssize_t)new_len - (ssize_t)old_len;
+	tail_off = end - tmp;
+	tail_len = n - tail_off;
 
-	/*
-	 * build.prop is read in fixed-size chunks.  Replacing an existing
-	 * same-length value keeps the file offset and the read(2) return
-	 * value consistent.  Kernel releases normally keep the same
-	 * major.minor.patch length, so this is the normal path.
-	 */
-	if ((size_t)(end - value) == new_len) {
-		memcpy(value, UTS_RELEASE, new_len);
+	if (delta > 0) {
+		out_len = n + (size_t)delta;
+		if (out_len > ctx->count) {
+			drop = out_len - ctx->count;
+			out_len = ctx->count;
+		}
+
+		if (line_off + new_len > out_len)
+			goto out_free;
+
+		copy_len = out_len - (line_off + new_len);
+		if (copy_len > tail_len)
+			copy_len = tail_len;
+
+		memmove(tmp + line_off + new_len, tmp + tail_off, copy_len);
+		memcpy(tmp + line_off, UTS_RELEASE, new_len);
+		changed = true;
+	} else if (delta < 0) {
+		out_len = n - (size_t)(-delta);
+		if (line_off + new_len > out_len)
+			goto out_free;
+
+		copy_len = out_len - (line_off + new_len);
+		if (copy_len > tail_len)
+			copy_len = tail_len;
+
+		memmove(tmp + line_off + new_len, tmp + tail_off, copy_len);
+		memcpy(tmp + line_off, UTS_RELEASE, new_len);
 		changed = true;
 	} else {
-		pr_warn_once("oppo_kernel_id: stale value length %zu != %zu\n",
-			     (size_t)(end - value), new_len);
+		memcpy(tmp + line_off + OPPO_KERNEL_ID_PREFIX_LEN,
+		       UTS_RELEASE, new_len);
+		out_len = n;
+		changed = true;
 	}
 
-	if (changed && !copy_to_user(ctx->buf, tmp, n))
-		pr_info_once("oppo_kernel_id: patched build.prop with %s\n",
-			     UTS_RELEASE);
+	if (!changed)
+		goto out_free;
 
+	/*
+	 * When the value grows and the original read was already full, the
+	 * last "drop" bytes did not fit.  Rewind the file position so the
+	 * next read returns them.  Without a position pointer this cannot
+	 * be done safely, so leave the original buffer untouched.
+	 */
+	if (drop && !ctx->ppos)
+		goto out_free;
+
+	if (copy_to_user(ctx->buf, tmp, out_len))
+		goto out_free;
+
+	if (drop)
+		*ctx->ppos -= drop;
+
+	regs->regs[0] = out_len;
+	pr_info_once("oppo_kernel_id: patched build.prop with %s\n",
+		     UTS_RELEASE);
+
+out_free:
 	kfree(tmp);
 	return 0;
 }
