@@ -43,7 +43,14 @@
 
 /* Range of policy versions we understand*/
 #define POLICYDB_VERSION_MIN   POLICYDB_VERSION_BASE
-#define POLICYDB_VERSION_MAX   POLICYDB_VERSION_INFINIBAND
+/*
+ * The R15 userspace is Android 10 and ships a version 29 policy.  The
+ * stock 4.14.141 kernel advertises policy version 30; advertising 31
+ * here makes the Android 10 policy loader (and Magisk's LD_PRELOAD
+ * sepolicy patcher) take the newer policy path and drop the OPPO
+ * rutilsdaemon transitions.  Keep the maximum at the stock 30.
+ */
+#define POLICYDB_VERSION_MAX   POLICYDB_VERSION_XPERMS_IOCTL
 
 /* Mask for just the mount related flags */
 #define SE_MNTMASK	0x0f
