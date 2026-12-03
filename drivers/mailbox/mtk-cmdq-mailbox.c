@@ -1671,12 +1671,29 @@ static void cmdq_config_dma_mask(struct device *dev)
 		dma_mask_bit, ret);
 }
 
+static const u16 cmdq_default_tokens_mt6771[] = {
+	700, 701, 702, 703, 704, 710, 711,
+};
+
 static void cmdq_config_default_token(struct device *dev, struct cmdq *cmdq)
 {
 	int count, ret;
 
 	count = of_property_count_u16_elems(dev->of_node, "default_tokens");
 	if (count <= 0) {
+		/* The A10 official DTB has no default_tokens property. */
+		if (of_device_is_compatible(dev->of_node, "mediatek,mailbox-gce") ||
+		    of_device_is_compatible(dev->of_node, "mediatek,mt6771-gce")) {
+			count = ARRAY_SIZE(cmdq_default_tokens_mt6771);
+			cmdq->tokens = devm_kcalloc(dev, count,
+				sizeof(*cmdq->tokens), GFP_KERNEL);
+			if (!cmdq->tokens)
+				return;
+			memcpy(cmdq->tokens, cmdq_default_tokens_mt6771,
+				sizeof(cmdq_default_tokens_mt6771));
+			cmdq->token_cnt = count;
+			return;
+		}
 		cmdq_err("no default tokens:%d", count);
 		return;
 	}
@@ -1864,6 +1881,8 @@ static const struct of_device_id cmdq_of_ids[] = {
 	{.compatible = "mediatek,mt6765-gce", .data = (void *)&gce_plat_v2},
 	{.compatible = "mediatek,mt6768-gce", .data = (void *)&gce_plat_v2},
 	{.compatible = "mediatek,mt6771-gce", .data = (void *)&gce_plat_v2},
+	/* The R15 official DTB uses the A10 mailbox name. */
+	{.compatible = "mediatek,mailbox-gce", .data = (void *)&gce_plat_v2},
 	{.compatible = "mediatek,mt6779-gce", .data = (void *)&gce_plat_v4},
 	{.compatible = "mediatek,mt6785-gce", .data = (void *)&gce_plat_v4},
 	{.compatible = "mediatek,mt6853-gce", .data = (void *)&gce_plat_v4},
