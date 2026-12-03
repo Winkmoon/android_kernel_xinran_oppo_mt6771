@@ -1299,6 +1299,15 @@
 	};
 };
 
+&mediatek_phy_tuning {
+	phy_tuning {
+		compatible = "mediatek,phy_tuning";
+		u2_vrt_ref = <7>;
+		u2_term_ref = <7>;
+		u2_enhance = <2>;
+	};
+};
+
 /* Fuel-gauge I2C6 bus recovery (SDA GPIO12). */
 &i2c6 {
 	pinctrl-names = "i2c-state", "output-low-state";
