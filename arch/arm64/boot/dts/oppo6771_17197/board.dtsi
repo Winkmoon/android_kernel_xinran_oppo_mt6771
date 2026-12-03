@@ -555,6 +555,12 @@
 	};
 };
 
+&dsi_te {
+	interrupt-parent = <&pio>;
+	interrupts = <44 IRQ_TYPE_EDGE_RISING 44 0>;
+	status = "okay";
+};
+
 &mtkfb {
 	pinctrl-names = "default", "mode_te_gpio", "mode_te_te",
 		"lcm_rst_out0_gpio", "lcm_rst_out1_gpio",
