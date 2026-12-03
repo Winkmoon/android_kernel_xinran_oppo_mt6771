@@ -193,6 +193,11 @@ int fan53870_cam_ldo_set_voltage(int LDO_NUM, int set_mv)
     unsigned int reg_value = 0; /*2.804V*/
     struct fan53870_pw_chip *pchip = fan53870_pchip;
     pr_err("fan53870_cam_ldo_set_voltage LDO_NUM:%d set_mv:%d\n", LDO_NUM, set_mv);
+
+    if (!pchip) {
+        pr_err("fan53870 is not probed\n");
+        return -ENODEV;
+    }
     switch(LDO_NUM){
         case 1:
             if (set_mv == 1050) {
@@ -349,6 +354,10 @@ int fan53870_cam_ldo_disable(int LDO_NUM)
     int ret;
     struct fan53870_pw_chip *pchip = fan53870_pchip;
     pr_info("fan53870_cam_ldo_disable LDO-%d\n", LDO_NUM);
+    if (!pchip) {
+        pr_err("fan53870 is not probed\n");
+        return -ENODEV;
+    }
     if (LDO_NUM > 0 && LDO_NUM < FAN53870_LDO_NUM_MAX) {
         LDO_NUM = 1 << (LDO_NUM - 1);
         ret = fan53870_mask_write_reg(pchip->regmap, FAN53870_LDO_ENABLE_REG, LDO_NUM, 0x00);

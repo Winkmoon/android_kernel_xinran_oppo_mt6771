@@ -314,7 +314,12 @@ void AFRegulatorCtrl(int Stage)
             return;
         }
 
-	if(is_project(OPPO_18531) || is_project(OPPO_18561) || is_project(OPPO_18161) || is_project(19531) || is_project(19151) || is_project(19350)) {
+	/*
+	 * R15 (17197) powers the main AF rail from the MT6358 vldo28
+	 * regulator, not from the FAN53870 PMIC.  Using the fan53870 helper
+	 * without that chip dereferences a NULL regmap.
+	 */
+	if(is_project(OPPO_17197) || is_project(OPPO_18531) || is_project(OPPO_18561) || is_project(OPPO_18161) || is_project(19531) || is_project(19151) || is_project(19350)) {
             Other_AFRegulatorCtrl(Stage);
             return;
 	}
@@ -444,8 +449,9 @@ void Other_AFRegulatorCtrl(int Stage)
 				lens_device->of_node = kd_node;
 			}
 			#endif /* CONFIG_MACH_MT6853 */
-			if (IS_ERR(regVCAMAF)) {
-				pr_err("get main af regulator fail");
+			if (IS_ERR_OR_NULL(regVCAMAF)) {
+				pr_err("get main af regulator fail\n");
+				regVCAMAF = NULL;
 			}
 		}
 	} else if (Stage == 1) {
