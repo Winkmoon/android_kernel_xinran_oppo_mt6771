@@ -2968,6 +2968,7 @@ static int tfa98xx_hw_params(struct snd_pcm_substream *substream,
 	struct tfa98xx *tfa98xx = snd_soc_codec_get_drvdata(codec);
 	unsigned int rate;
 	int prof_idx;
+	int i;
 
 	/* Supported */
 	rate = params_rate(params);
@@ -2980,6 +2981,24 @@ static int tfa98xx_hw_params(struct snd_pcm_substream *substream,
 
 	/* check if samplerate is supported for this mixer profile */
 	prof_idx = get_profile_id_for_sr(tfa98xx_mixer_profile, rate);
+	if (prof_idx < 0) {
+		/*
+		 * The container has separate profiles per sample rate (for
+		 * example MUSIC_44100 and MUSIC_48000).  The A10 audio HAL
+		 * does not always select the matching mixer profile, so pick
+		 * a profile that supports the requested rate instead of
+		 * rejecting playback.
+		 */
+		for (i = 0; i < tfa98xx_mixer_profiles; i++) {
+			prof_idx = get_profile_id_for_sr(i, rate);
+			if (prof_idx >= 0) {
+				pr_info("tfa98xx: select mixer profile %d for rate %u\n",
+						i, rate);
+				tfa98xx_mixer_profile = i;
+				break;
+			}
+		}
+	}
 	if (prof_idx < 0) {
 		pr_err("tfa98xx: invalid sample rate %d.\n", rate);
 		return -EINVAL;
