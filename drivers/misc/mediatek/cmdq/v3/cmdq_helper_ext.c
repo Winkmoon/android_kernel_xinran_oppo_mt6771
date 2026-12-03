@@ -5357,6 +5357,11 @@ s32 cmdq_pkt_stop(struct cmdqRecStruct *handle)
 {
 	struct cmdq_client *client = NULL;
 
+	if (!handle || !handle->pkt) {
+		CMDQ_ERR("%s invalid handle:0x%p\n", __func__, handle);
+		return -EINVAL;
+	}
+
 	CMDQ_MSG("%s handle:0x%p state:%d thread:%d\n",
 		__func__, handle, handle->state, handle->thread);
 
