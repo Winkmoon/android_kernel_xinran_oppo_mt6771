@@ -7412,6 +7412,186 @@ irqreturn_t ISP_Irq_CAM_C(int  Irq, void *DeviceId)
 	return ISP_Irq_CAM(ISP_IRQ_TYPE_INT_CAM_C_ST);
 }
 
+/*
+ * The A10 camera HAL can leave a CQ write pointer one frame ahead of
+ * Vsync.  The stock R15 driver detects that state and resets the CQ/DMA
+ * path; without it CAMB stops producing P1_DON after the first frame.
+ */
+#define Sylvia_WAM_CQ_ERR (1)
+
+#if Sylvia_WAM_CQ_ERR
+/*
+ * Mirror the DMA enable snapshot used by the timestamp path.  The helper
+ * there is built only when TIMESTAMP_QUEUE_EN is enabled, so keep a local
+ * copy for the CQ recovery path.
+ */
+static void isp_cq_dma_ports_status(enum ISP_DEV_NODE_ENUM reg_module,
+				    unsigned int *DmaPortsStats)
+{
+	unsigned int dma_en = 0;
+
+	if (sec_on)
+		dma_en = lock_reg.CAM_REG_CTL_DMA_EN[reg_module];
+	else
+		dma_en = ISP_RD32(CAM_REG_CTL_DMA_EN(reg_module));
+
+	DmaPortsStats[_imgo_] = ((dma_en & 0x01) ? 1 : 0);
+	DmaPortsStats[_ufeo_] = ((dma_en & 0x02) ? 1 : 0);
+	DmaPortsStats[_rrzo_] = ((dma_en & 0x04) ? 1 : 0);
+	DmaPortsStats[_lcso_] = ((dma_en & 0x10) ? 1 : 0);
+	DmaPortsStats[_aao_] = ((dma_en & 0x20) ? 1 : 0);
+	DmaPortsStats[_pso_] = ((dma_en & 0x40) ? 1 : 0);
+	DmaPortsStats[_afo_] = ((dma_en & 0x08) ? 1 : 0);
+	DmaPortsStats[_pdo_] = ((dma_en & 0x400) ? 1 : 0);
+	DmaPortsStats[_flko_] = ((dma_en & 0x2000) ? 1 : 0);
+	DmaPortsStats[_lmvo_] = ((dma_en & 0x4000) ? 1 : 0);
+	DmaPortsStats[_rsso_] = ((dma_en & 0x8000) ? 1 : 0);
+	DmaPortsStats[_ufgo_] = ((dma_en & 0x10000) ? 1 : 0);
+}
+
+static unsigned int CQ_Recover(unsigned int IrqStatus, unsigned int ErrStatus,
+			       enum ISP_DEV_NODE_ENUM reg_module)
+{
+	if (ErrStatus & CQ_VS_ERR_ST) {
+		unsigned int val;
+		unsigned int DmaEnStatus[_cam_max_];
+		union FBC_CTRL_1 fbc_ctrl2[_cam_max_];
+
+		val = ISP_RD32(CAM_REG_DCM_STATUS(reg_module));
+
+		if ((val & 0x100) && (!(val & 0x80))) {
+			isp_cq_dma_ports_status(reg_module, DmaEnStatus);
+			if (DmaEnStatus[_aao_])
+				fbc_ctrl2[_aao_].Raw = ISP_RD32(
+					CAM_REG_FBC_AAO_CTL2(reg_module));
+			else
+				fbc_ctrl2[_aao_].Raw = 0;
+
+			if (DmaEnStatus[_afo_])
+				fbc_ctrl2[_afo_].Raw = ISP_RD32(
+					CAM_REG_FBC_AFO_CTL2(reg_module));
+			else
+				fbc_ctrl2[_afo_].Raw = 0;
+
+			if (DmaEnStatus[_flko_])
+				fbc_ctrl2[_flko_].Raw = ISP_RD32(
+					CAM_REG_FBC_FLKO_CTL2(reg_module));
+			else
+				fbc_ctrl2[_flko_].Raw = 0;
+
+			if (DmaEnStatus[_pdo_])
+				fbc_ctrl2[_pdo_].Raw = ISP_RD32(
+					CAM_REG_FBC_PDO_CTL2(reg_module));
+			else
+				fbc_ctrl2[_pdo_].Raw = 0;
+
+			if (DmaEnStatus[_pso_])
+				fbc_ctrl2[_pso_].Raw = ISP_RD32(
+					CAM_REG_FBC_PSO_CTL2(reg_module));
+			else
+				fbc_ctrl2[_pso_].Raw = 0;
+
+			if (DmaEnStatus[_imgo_])
+				fbc_ctrl2[_imgo_].Raw = ISP_RD32(
+					CAM_REG_FBC_IMGO_CTL2(reg_module));
+			else
+				fbc_ctrl2[_imgo_].Raw = 0;
+
+			if (DmaEnStatus[_rrzo_])
+				fbc_ctrl2[_rrzo_].Raw = ISP_RD32(
+					CAM_REG_FBC_RRZO_CTL2(reg_module));
+			else
+				fbc_ctrl2[_rrzo_].Raw = 0;
+
+			if (DmaEnStatus[_ufeo_])
+				fbc_ctrl2[_ufeo_].Raw = ISP_RD32(
+					CAM_REG_FBC_UFEO_CTL2(reg_module));
+			else
+				fbc_ctrl2[_ufeo_].Raw = 0;
+
+			if (DmaEnStatus[_ufgo_])
+				fbc_ctrl2[_ufgo_].Raw = ISP_RD32(
+					CAM_REG_FBC_UFGO_CTL2(reg_module));
+			else
+				fbc_ctrl2[_ufgo_].Raw = 0;
+
+			if (DmaEnStatus[_rsso_])
+				fbc_ctrl2[_rsso_].Raw = ISP_RD32(
+					CAM_REG_FBC_RSSO_CTL2(reg_module));
+			else
+				fbc_ctrl2[_rsso_].Raw = 0;
+
+			if (DmaEnStatus[_lmvo_])
+				fbc_ctrl2[_lmvo_].Raw = ISP_RD32(
+					CAM_REG_FBC_LMVO_CTL2(reg_module));
+			else
+				fbc_ctrl2[_lmvo_].Raw = 0;
+
+			if (DmaEnStatus[_lcso_])
+				fbc_ctrl2[_lcso_].Raw = ISP_RD32(
+					CAM_REG_FBC_LCSO_CTL2(reg_module));
+			else
+				fbc_ctrl2[_lcso_].Raw = 0;
+
+			ISP_WR32(CAM_REG_CTL_SW_CTL(reg_module), 0x0);
+			ISP_WR32(CAM_REG_CTL_SW_CTL(reg_module), 0x1);
+			ISP_WR32(CAM_REG_TG_VF_CON(reg_module), 0x0);
+
+			LOG_NOTICE("start HW recover due to CQ over Vsync ...\n");
+
+			ISP_WR32(CAM_REG_CTL_SW_CTL(reg_module), 0x4);
+			ISP_WR32(CAM_REG_CTL_SW_CTL(reg_module), 0x0);
+
+			if (DmaEnStatus[_aao_])
+				ISP_WR32(CAM_REG_FBC_AAO_CTL2(reg_module),
+					fbc_ctrl2[_aao_].Raw);
+			if (DmaEnStatus[_afo_])
+				ISP_WR32(CAM_REG_FBC_AFO_CTL2(reg_module),
+					fbc_ctrl2[_afo_].Raw);
+			if (DmaEnStatus[_flko_])
+				ISP_WR32(CAM_REG_FBC_FLKO_CTL2(reg_module),
+					fbc_ctrl2[_flko_].Raw);
+			if (DmaEnStatus[_pdo_])
+				ISP_WR32(CAM_REG_FBC_PDO_CTL2(reg_module),
+					fbc_ctrl2[_pdo_].Raw);
+			if (DmaEnStatus[_pso_])
+				ISP_WR32(CAM_REG_FBC_PSO_CTL2(reg_module),
+					fbc_ctrl2[_pso_].Raw);
+			if (DmaEnStatus[_imgo_])
+				ISP_WR32(CAM_REG_FBC_IMGO_CTL2(reg_module),
+					fbc_ctrl2[_imgo_].Raw);
+			if (DmaEnStatus[_rrzo_])
+				ISP_WR32(CAM_REG_FBC_RRZO_CTL2(reg_module),
+					fbc_ctrl2[_rrzo_].Raw);
+			if (DmaEnStatus[_ufeo_])
+				ISP_WR32(CAM_REG_FBC_UFEO_CTL2(reg_module),
+					fbc_ctrl2[_ufeo_].Raw);
+			if (DmaEnStatus[_ufgo_])
+				ISP_WR32(CAM_REG_FBC_UFGO_CTL2(reg_module),
+					fbc_ctrl2[_ufgo_].Raw);
+			if (DmaEnStatus[_rsso_])
+				ISP_WR32(CAM_REG_FBC_RSSO_CTL2(reg_module),
+					fbc_ctrl2[_rsso_].Raw);
+			if (DmaEnStatus[_lmvo_])
+				ISP_WR32(CAM_REG_FBC_LMVO_CTL2(reg_module),
+					fbc_ctrl2[_lmvo_].Raw);
+			if (DmaEnStatus[_lcso_])
+				ISP_WR32(CAM_REG_FBC_LCSO_CTL2(reg_module),
+					fbc_ctrl2[_lcso_].Raw);
+
+			ISP_WR32(CAM_REG_TG_VF_CON(reg_module), 0x1);
+
+			IrqStatus = IrqStatus & ~(0x1001);
+		} else {
+			val = ISP_RD32(CAM_REG_DCM_STATUS(reg_module));
+			LOG_NOTICE("cqvs: cq over vsync dma_dcm:0x%x\n", val);
+		}
+	}
+
+	return IrqStatus;
+}
+#endif
+
 irqreturn_t ISP_Irq_CAM(enum ISP_IRQ_TYPE_ENUM irq_module)
 {
 	unsigned int module = irq_module;
@@ -7644,6 +7824,11 @@ irqreturn_t ISP_Irq_CAM(enum ISP_IRQ_TYPE_ENUM irq_module)
 			pstRTBuf[module]->ring_buf[_ufgo_].img_cnt =
 				sof_count[module];
 	}
+
+	#if Sylvia_WAM_CQ_ERR
+	IrqStatus = CQ_Recover(IrqStatus, ErrStatus,
+			       (enum ISP_DEV_NODE_ENUM)reg_module);
+	#endif
 
 	if (IrqStatus & SOF_INT_ST) {
 		unsigned int frmPeriod = ((ISP_RD32(

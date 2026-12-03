@@ -216,6 +216,15 @@
 #define CAM_REG_FBC_UFGO_CTL1(module)  (isp_devs[module].regs + 0x0168)
 #define CAM_REG_FBC_UFGO_CTL2(module)  (isp_devs[module].regs + 0x016C)
 
+/* Stats DMA data is used by the A10 CQ-over-Vsync recovery path. */
+#define CAM_REG_FBC_AAO_CTL2(module)   (isp_devs[module].regs + 0x013C)
+#define CAM_REG_FBC_AFO_CTL2(module)   (isp_devs[module].regs + 0x0134)
+#define CAM_REG_FBC_FLKO_CTL2(module)  (isp_devs[module].regs + 0x0154)
+#define CAM_REG_FBC_PDO_CTL2(module)   (isp_devs[module].regs + 0x0144)
+#define CAM_REG_FBC_PSO_CTL2(module)   (isp_devs[module].regs + 0x014C)
+
+#define CAM_REG_DCM_STATUS(module)     (isp_devs[module].regs + 0x0094)
+
 #define CAM_REG_CQ_THR0_BASEADDR(module)  (isp_devs[module].regs + 0x0198)
 
 #define CAM_REG_TG_SEN_MODE(module)  (isp_devs[module].regs + 0x0230)
