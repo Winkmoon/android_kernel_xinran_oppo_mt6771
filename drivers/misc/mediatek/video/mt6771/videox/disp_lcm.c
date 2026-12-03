@@ -35,6 +35,9 @@ extern bool oplus_display_mipi_before_init;
 */
 extern bool oplus_flag_lcd_off;
 extern bool oplus_display_aod_support;
+
+/* Shared with the LCM drivers' aod() callbacks. */
+unsigned int aod_mode;
 /* #endif */ /* OPLUS_FEATURE_AOD */
 
 extern int __attribute__((weak)) tp_gesture_enable_flag(void)
