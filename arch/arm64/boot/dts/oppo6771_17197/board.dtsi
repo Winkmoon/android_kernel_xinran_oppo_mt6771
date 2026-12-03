@@ -163,6 +163,22 @@
 			match-projects = <17197 17197 17197 17197>;
 		};
 	};
+
+	kpd_volume_up: kpd_volume_up {
+		compatible = "mediatek, VOLUME_UP-eint";
+		interrupt-parent = <&pio>;
+		interrupts = <20 IRQ_TYPE_EDGE_FALLING 20 0>;
+		debounce = <32000>;
+		status = "okay";
+	};
+
+	kpd_volume_down: kpd_volume_down {
+		compatible = "mediatek, VOLUME_DOWN-eint";
+		interrupt-parent = <&pio>;
+		interrupts = <94 IRQ_TYPE_EDGE_FALLING 94 0>;
+		debounce = <32000>;
+		status = "okay";
+	};
 };
 
 &pio {
@@ -543,6 +559,14 @@
 	pinctrl-8 = <&mtkfb_pins_lcd_vpoc_en1>;
 	pinctrl-9 = <&mtkfb_pins_lcd_mipi_err_en0>;
 	pinctrl-10 = <&mtkfb_pins_lcd_mipi_err_en1>;
+	/* R15 display features from the stock Android 10 DTBO. */
+	oplus_display_backlight_ic_support;
+	oplus_display_hbm_support;
+	oplus_display_panelid_support;
+	oplus_display_panelnum_support;
+	oplus_display_aod_support;
+	oplus_display_tenbits_support;
+	oplus_display_bl_set_on_lcd_esd_recovery;
 	status = "okay";
 };
 
@@ -1198,4 +1222,34 @@
 	pinctrl-44 = <&camera_pins_cam2_mclk_6ma>;
 	pinctrl-45 = <&camera_pins_cam2_mclk_8ma>;
 	status = "okay";
+};
+
+/* Volume keys are shared with the reference project: GPIO20 / GPIO94. */
+&keypad {
+	keypad,volume-up = <&pio 20 0x00>;
+	keypad,volume-down = <&pio 94 0x00>;
+	pinctrl-names = "volume_up_as_int", "volume_down_as_int";
+	pinctrl-0 = <&volume_up_gpio_eint>;
+	pinctrl-1 = <&volume_down_gpio_eint>;
+	status = "okay";
+};
+
+&pio {
+	volume_up_gpio_eint: volume_up@0 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO20__FUNC_GPIO20>;
+			slew-rate = <0>;
+			bias-pull-up;
+			input-enable;
+		};
+	};
+
+	volume_down_gpio_eint: volume_down@0 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO94__FUNC_GPIO94>;
+			slew-rate = <0>;
+			bias-pull-up;
+			input-enable;
+		};
+	};
 };
