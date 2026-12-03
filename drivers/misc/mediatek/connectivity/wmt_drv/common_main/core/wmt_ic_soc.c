@@ -3190,32 +3190,32 @@ static INT32 mtk_wcn_soc_pda_patch_dwn(PUINT8 pPatchBuf, UINT32 patchSize, PUINT
 
 	/*
 	 * The PDA transfer only stages the body.  The stock driver then
-	 * sends the PDA address command to make the firmware leave the
+	 * sends WMT_PATCH_ADDRESS_CMD to make the firmware leave the
 	 * download mode and start the patch, and waits for its event.
 	 */
-	WMT_PATCH_P_ADDRESS_CMD[12] = addressByte[0];
-	WMT_PATCH_P_ADDRESS_CMD[13] = addressByte[1];
-	WMT_PATCH_P_ADDRESS_CMD[14] = addressByte[2];
-	WMT_PATCH_P_ADDRESS_CMD[15] = addressByte[3];
-	iRet = wmt_core_tx((PUINT8) &WMT_PATCH_P_ADDRESS_CMD[0],
-			   sizeof(WMT_PATCH_P_ADDRESS_CMD),
+	WMT_PATCH_ADDRESS_CMD[12] = addressByte[0];
+	WMT_PATCH_ADDRESS_CMD[13] = addressByte[1];
+	WMT_PATCH_ADDRESS_CMD[14] = addressByte[2];
+	WMT_PATCH_ADDRESS_CMD[15] = addressByte[3];
+	iRet = wmt_core_tx((PUINT8) &WMT_PATCH_ADDRESS_CMD[0],
+			   sizeof(WMT_PATCH_ADDRESS_CMD),
 			   &u4Res, MTK_WCN_BOOL_FALSE);
-	if (iRet || (u4Res != sizeof(WMT_PATCH_P_ADDRESS_CMD))) {
+	if (iRet || (u4Res != sizeof(WMT_PATCH_ADDRESS_CMD))) {
 		WMT_ERR_FUNC("wmt_core: PDA address CMD fail(%d), size(%d)\n",
 			     iRet, u4Res);
 		return -1;
 	}
 
 	osal_memset(evtBuf, 0, sizeof(evtBuf));
-	iRet = wmt_core_rx(evtBuf, sizeof(WMT_PATCH_P_ADDRESS_EVT), &u4Res);
-	if (iRet || (u4Res != sizeof(WMT_PATCH_P_ADDRESS_EVT))) {
+	iRet = wmt_core_rx(evtBuf, sizeof(WMT_PATCH_ADDRESS_EVT), &u4Res);
+	if (iRet || (u4Res != sizeof(WMT_PATCH_ADDRESS_EVT))) {
 		WMT_ERR_FUNC("wmt_core: PDA address EVT fail(%d), size(%d)\n",
 			     iRet, u4Res);
 		return -1;
 	}
 
-	if (osal_memcmp(evtBuf, WMT_PATCH_P_ADDRESS_EVT,
-			sizeof(WMT_PATCH_P_ADDRESS_EVT)) != 0) {
+	if (osal_memcmp(evtBuf, WMT_PATCH_ADDRESS_EVT,
+			sizeof(WMT_PATCH_ADDRESS_EVT)) != 0) {
 		WMT_ERR_FUNC("wmt_core: PDA address EVT compare fail\n");
 		return -1;
 	}
