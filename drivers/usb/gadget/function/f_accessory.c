@@ -237,8 +237,18 @@ static void __put_acc_dev(struct kref *kref)
 
 static void put_acc_dev(struct acc_dev *dev)
 {
-	struct acc_dev_ref *ref = dev->ref;
+	struct acc_dev_ref *ref;
 
+	/*
+	 * get_acc_dev() returns NULL while the accessory function is not
+	 * bound.  acc_ctrlrequest() jumps to its error path in that case,
+	 * so this helper must tolerate a NULL device instead of
+	 * dereferencing it from the USB interrupt context.
+	 */
+	if (!dev)
+		return;
+
+	ref = dev->ref;
 	WARN_ON(ref->acc_dev != dev);
 	kref_put(&ref->kref, __put_acc_dev);
 }
