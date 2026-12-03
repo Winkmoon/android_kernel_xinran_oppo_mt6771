@@ -2146,6 +2146,42 @@ static int ISP_WaitIrq(struct ISP_WAIT_IRQ_STRUCT *WaitIrq)
 	}
 #endif
 
+	/*
+	 * The A10 AAO statistics thread waits for AAO_DONE_ST, but the A10 HAL
+	 * does not always set the AAO bit in CAM_REG_CTL_DMA_EN.  Without it the
+	 * statistics DMA never finishes and every AAO wait times out.  The AAO
+	 * engine itself is already enabled by ISP_ConfigDMAControl(), so make
+	 * sure the DMA request bit is set before sleeping.
+	 */
+	if (WaitIrq->EventInfo.St_type == DMA_INT &&
+	    WaitIrq->Type <= ISP_IRQ_TYPE_INT_CAM_C_ST) {
+		unsigned int dma_en;
+		unsigned int dma_new;
+		unsigned int dma_want = 0;
+
+		if (WaitIrq->EventInfo.Status & AAO_DONE_ST)
+			dma_want |= 0x20;	/* AAO */
+		if (WaitIrq->EventInfo.Status & AFO_DONE_ST)
+			dma_want |= 0x08;	/* AFO */
+		if (WaitIrq->EventInfo.Status & PDO_DONE_ST)
+			dma_want |= 0x400;	/* PDO */
+		if (WaitIrq->EventInfo.Status & PSO_DONE_ST)
+			dma_want |= 0x40;	/* PSO */
+
+		dma_en = ISP_RD32(CAM_REG_CTL_DMA_EN(WaitIrq->Type));
+		dma_new = dma_en | dma_want;
+		if (dma_new != dma_en) {
+			static bool dma_en_logged;
+
+			ISP_WR32(CAM_REG_CTL_DMA_EN(WaitIrq->Type), dma_new);
+			if (!dma_en_logged) {
+				dma_en_logged = true;
+				LOG_INF("enable A10 stats DMA:0x%x -> 0x%x\n",
+					dma_en, dma_new);
+			}
+		}
+	}
+
 	/* 1. wait type update */
 	if (WaitIrq->EventInfo.Clear == ISP_IRQ_CLEAR_STATUS) {
 		spin_lock_irqsave(&(IspInfo.SpinLockIrq[WaitIrq->Type]), flags);
