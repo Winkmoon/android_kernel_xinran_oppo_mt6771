@@ -1321,16 +1321,9 @@ static int check_version(const struct load_info *info,
 	return 1;
 
 bad_version:
-	/*
-	 * The R15 vendor partition ships modules built against the stock
-	 * 4.14.141 kernel.  Symbol CRCs differ after merging upstream
-	 * stable, but the exported ABI used by those drivers is stable.
-	 * Warn and keep loading instead of refusing them with -ENOEXEC.
-	 */
-	pr_warn("%s: disagrees about version of symbol %s, force loading\n",
+	pr_warn("%s: disagrees about version of symbol %s\n",
 	       info->name, symname);
-	add_taint_module(mod, TAINT_FORCED_MODULE, LOCKDEP_NOW_UNRELIABLE);
-	return 1;
+	return 0;
 }
 
 static inline int check_modstruct_version(const struct load_info *info,
@@ -3102,14 +3095,9 @@ static int check_modinfo(struct module *mod, struct load_info *info, int flags)
 		if (err)
 			return err;
 	} else if (!same_magic(modmagic, vermagic, info->index.vers)) {
-		/*
-		 * Stock R15 vendor modules carry the 4.14.141+ vermagic.
-		 * The vendor userspace modprobe does not pass --force, so
-		 * accept the mismatch here for those prebuilt modules.
-		 */
-		pr_warn("%s: version magic '%s' should be '%s', force loading\n",
-			info->name, modmagic, vermagic);
-		add_taint_module(mod, TAINT_FORCED_MODULE, LOCKDEP_NOW_UNRELIABLE);
+		pr_err("%s: version magic '%s' should be '%s'\n",
+		       info->name, modmagic, vermagic);
+		return -ENOEXEC;
 	}
 
 	if (!get_modinfo(info, "intree")) {
