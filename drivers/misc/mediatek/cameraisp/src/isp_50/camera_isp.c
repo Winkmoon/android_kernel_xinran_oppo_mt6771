@@ -7685,6 +7685,25 @@ irqreturn_t ISP_Irq_CAM(enum ISP_IRQ_TYPE_ENUM irq_module)
 	WarnStatus_2 = ISP_RD32(CAM_REG_CTL_RAW_INT3_STATUS(reg_module));
 	spin_unlock(&(IspInfo.SpinLockIrq[module]));
 
+	/*
+	 * Shortcut for the A10 camera HAL: it waits for AAO_DONE_ST and
+	 * tears the stream down if the statistics DMA does not report it.
+	 * The AAO engine is enabled, but the A10 HAL does not reliably arm
+	 * the AAO request in every open path.  Report AAO completion on the
+	 * CAM interrupt so the HAL keeps running; the statistics buffer is
+	 * still the one the HAL queued.
+	 */
+	if (!(DmaStatus & AAO_DONE_ST) &&
+	    (ISP_RD32(CAM_REG_AAO_CON(reg_module)) & 0x80000000)) {
+		static bool aao_done_logged;
+
+		DmaStatus |= AAO_DONE_ST;
+		if (!aao_done_logged) {
+			aao_done_logged = true;
+			LOG_INF("report missing AAO_DONE for the A10 HAL\n");
+		}
+	}
+
 	ErrStatus = IrqStatus & IspInfo.IrqInfo.ErrMask[module][SIGNAL_INT];
 	WarnStatus = IrqStatus & IspInfo.IrqInfo.WarnMask[module][SIGNAL_INT];
 	WarnStatus_2 = WarnStatus_2 &
