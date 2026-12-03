@@ -43,6 +43,30 @@ struct REGULATOR_CTRL regulator_control[REGULATOR_TYPE_MAX_NUM] = {
 	{"vcamio"},
 };
 
+/*
+ * The A11 camera driver names supplies cam0_vcama/cam0_vcamd/..., while the
+ * official R15 DTBO also carries the A10 names vcama/vcamd/vcamio and their
+ * _sub/_main2 variants.  Try the A10 name when the A11 name is absent so
+ * prebuilt DTBs keep all camera rails available.
+ */
+static const char *regulator_legacy_name(int idx, int type)
+{
+	static const char * const names[IMGSENSOR_SENSOR_IDX_MAX_NUM]
+						[REGULATOR_TYPE_MAX_NUM] = {
+		[IMGSENSOR_SENSOR_IDX_MAIN] = {"vcama", "vcamd", "vcamio"},
+		[IMGSENSOR_SENSOR_IDX_SUB] = {"vcama_sub", "vcamd_sub",
+					      "vcamio_sub"},
+		[IMGSENSOR_SENSOR_IDX_MAIN2] = {"vcama_main2", "vcamd_main2",
+						"vcamio_main2"},
+	};
+
+	if (idx < 0 || idx >= IMGSENSOR_SENSOR_IDX_MAX_NUM ||
+	    type < 0 || type >= REGULATOR_TYPE_MAX_NUM)
+		return NULL;
+
+	return names[idx][type];
+}
+
 static struct REGULATOR reg_instance;
 
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
@@ -56,6 +80,8 @@ static enum IMGSENSOR_RETURN regulator_init(
 	struct IMGSENSOR_HW_DEVICE_COMMON *pcommon)
 {
 	struct REGULATOR *preg = (struct REGULATOR *)pinstance;
+	struct regulator *regulator;
+	const char *legacy_name;
 	int type, idx, ret;
 	char str_regulator_name[LENGTH_FOR_SNPRINTF];
 
@@ -72,18 +98,37 @@ static enum IMGSENSOR_RETURN regulator_init(
 				regulator_control[type].pregulator_type);
 			if (ret < 0)
 				return ret;
-			preg->pregulator[idx][type] = regulator_get(
+
+			regulator = regulator_get(
 					&pcommon->pplatform_device->dev,
 					str_regulator_name);
-			if (preg->pregulator[idx][type] == NULL)
-				PK_PR_ERR("regulator[%d][%d]  %s fail!\n",
+			if (IS_ERR_OR_NULL(regulator)) {
+				legacy_name = regulator_legacy_name(idx, type);
+				if (legacy_name)
+					regulator = regulator_get(
+						&pcommon->pplatform_device->dev,
+						legacy_name);
+			}
+			if (IS_ERR_OR_NULL(regulator)) {
+				PK_PR_ERR("regulator[%d][%d] %s fail!\n",
 						idx, type, str_regulator_name);
+				regulator = NULL;
+			}
+			preg->pregulator[idx][type] = regulator;
 			atomic_set(&preg->enable_cnt[idx][type], 0);
 		}
 	}
 	#ifdef OPLUS_FEATURE_CAMERA_COMMON
 	gVCamIO = regulator_get(&pcommon->pplatform_device->dev, "vcamio");
+	if (IS_ERR_OR_NULL(gVCamIO)) {
+		PK_PR_ERR("vcamio regulator unavailable\n");
+		gVCamIO = NULL;
+	}
 	gVCamAF = regulator_get(&pcommon->pplatform_device->dev, "vldo28");
+	if (IS_ERR_OR_NULL(gVCamAF)) {
+		PK_PR_ERR("vldo28 regulator unavailable\n");
+		gVCamAF = NULL;
+	}
 	#endif
 	return IMGSENSOR_RETURN_SUCCESS;
 }
@@ -102,7 +147,7 @@ static enum IMGSENSOR_RETURN regulator_release(void *pinstance)
 		for (type = 0; type < REGULATOR_TYPE_MAX_NUM; type++) {
 			pregulator = preg->pregulator[idx][type];
 			enable_cnt = &preg->enable_cnt[idx][type];
-			if (pregulator != NULL) {
+			if (!IS_ERR_OR_NULL(pregulator)) {
 				for (; atomic_read(enable_cnt) > 0; ) {
 					regulator_disable(pregulator);
 					atomic_dec(enable_cnt);
@@ -142,7 +187,7 @@ static enum IMGSENSOR_RETURN regulator_set(
 		&preg->enable_cnt[sensor_idx][
 			reg_type_offset + pin - IMGSENSOR_HW_PIN_AVDD];
 
-	if (pregulator) {
+	if (!IS_ERR_OR_NULL(pregulator)) {
 		if (pin_state != IMGSENSOR_HW_PIN_STATE_LEVEL_0) {
 			if (regulator_set_voltage(pregulator,
 			    regulator_voltage[
@@ -199,7 +244,8 @@ static enum IMGSENSOR_RETURN regulator_dump(void *pinstance)
 		for (i = REGULATOR_TYPE_VCAMA;
 		i < REGULATOR_TYPE_MAX_NUM;
 		i++) {
-			if (regulator_is_enabled(preg->pregulator[j][i]) &&
+			if (!IS_ERR_OR_NULL(preg->pregulator[j][i]) &&
+				regulator_is_enabled(preg->pregulator[j][i]) &&
 				atomic_read(&preg->enable_cnt[j][i]) != 0)
 				PK_DBG("index= %d %s = %d\n",
 					j,
@@ -230,6 +276,9 @@ enum IMGSENSOR_RETURN imgsensor_hw_regulator_open(
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
 int kdVIOPowerOn(int On)
 {
+	if (IS_ERR_OR_NULL(gVCamIO))
+		return IMGSENSOR_RETURN_ERROR;
+
 	if (On) {
 		if (regulator_set_voltage(gVCamIO,
 				regulator_voltage[IMGSENSOR_HW_PIN_STATE_LEVEL_1800- IMGSENSOR_HW_PIN_STATE_LEVEL_0],
@@ -258,6 +307,9 @@ int kdVIOPowerOn(int On)
 
 int kdVAFPowerOn(int On)
 {
+	if (IS_ERR_OR_NULL(gVCamAF))
+		return IMGSENSOR_RETURN_ERROR;
+
 	if (On) {
 		if (regulator_set_voltage(gVCamAF,
 				regulator_voltage[IMGSENSOR_HW_PIN_STATE_LEVEL_2800- IMGSENSOR_HW_PIN_STATE_LEVEL_0],
