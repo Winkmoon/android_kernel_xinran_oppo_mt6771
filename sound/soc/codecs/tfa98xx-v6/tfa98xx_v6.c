@@ -2527,8 +2527,18 @@ static int tfa98xx_load_container(struct tfa98xx *tfa98xx)
 {
 #ifdef VENDOR_EDIT
 	unsigned int reg;
+	unsigned int project;
 	int ret;
 	int retries = I2C_RETRIES;
+
+	/*
+	 * The A10 bootloader injects the project data into oppo_project.  If
+	 * get_project() cannot resolve it, this R15 tree still knows which
+	 * firmware set is present on the device.
+	 */
+	project = get_project();
+	if (!project)
+		project = 17197;
 
 retry:
 	ret = regmap_read(tfa98xx->regmap, 0x03, &reg);
@@ -2542,17 +2552,20 @@ retry:
 		}
 	}
 
-	if ((get_project() == 17197) || (get_project() == 18311) || (get_project() == 18011) || (get_project() == 18531) ||
-		(get_project() == 18561) || (get_project() == 18161) || (get_project() == 19531)) {
-		if(reg == 0x94) {/* tfa9894 */
-			sprintf(fw_name,"tfa/tfa/tfa9894/tfa98xx.cnt");
-		} else {/* tfa9890 */
-			sprintf(fw_name,"tfa/tfa/tfa98xx.cnt");
-			sprintf(fw_comm_name,"tfa/tfa/common/tfa98xx.cnt");
+	if ((project == 17197) || (project == 18311) || (project == 18011) ||
+		(project == 18531) || (project == 18561) || (project == 18161) ||
+		(project == 19531)) {
+		if (reg == 0x94) { /* tfa9894 */
+			sprintf(fw_name, "tfa/oppo6771_%d/tfa9894/tfa98xx.cnt",
+				project);
+		} else { /* tfa9890 */
+			sprintf(fw_name, "tfa/oppo6771_%d/tfa98xx.cnt",
+				project);
+			sprintf(fw_comm_name, "tfa/common/tfa98xx.cnt");
 		}
-	} else {/* tfa9890 */
-			sprintf(fw_name,"tfa/tfa/tfa98xx.cnt");
-			sprintf(fw_comm_name,"tfa/tfa/common/tfa98xx.cnt");
+	} else { /* tfa9890 */
+		sprintf(fw_name, "tfa/oppo6771_%d/tfa98xx.cnt", project);
+		sprintf(fw_comm_name, "tfa/common/tfa98xx.cnt");
 	}
 
 	pr_info("%s: ID revision 0x%04x, fw_name is %s, fw_comm_name is %s\n", __func__, reg, fw_name, fw_comm_name);
@@ -3783,13 +3796,17 @@ static int __init tfa98xx_i2c_init(void)
 	/*
 	 * R15 (17197) has the TFA9890 populated and the A10 audio HAL
 	 * opens its mixer controls unconditionally.  Do not skip the
-	 * driver for this project.
+	 * driver for this project, including the boot path where the A10
+	 * bootloader project data is not visible through get_project().
 	 */
-	if (get_project() != 17197) {
-		if ((get_project() != 18311) && (get_project() != 18011) && (get_project() != 18531) &&
-			(get_project() != 18561) && (get_project() != 18161) && (get_project() != 19531)) {
-			return 0;
-		}
+	unsigned int project = get_project();
+
+	if (!project)
+		project = 17197;
+	if ((project != 17197) && (project != 18311) && (project != 18011) &&
+		(project != 18531) && (project != 18561) &&
+		(project != 18161) && (project != 19531)) {
+		return 0;
 	}
 #endif /* VENDOR_EDIT */
 
