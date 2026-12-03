@@ -2868,6 +2868,7 @@ static UINT32 mtk_wcn_soc_update_patch_version(VOID)
 static INT32 mtk_wcn_soc_normal_patch_dwn(PUINT8 pPatchBuf, UINT32 patchSize, PUINT8 addressByte)
 {
 	INT32 iRet = -1;
+	INT32 retry;
 	UINT32 patchSizePerFrag = 0;
 	UINT32 fragSeq;
 	UINT32 fragNum;
@@ -3034,6 +3035,25 @@ patch_download:
 		osal_memset(evtBuf, 0, sizeof(evtBuf));
 		/* iRet = (*kal_stp_rx)(evtBuf, sizeof(WMT_PATCH_EVT), &u4Res); */
 		iRet = wmt_core_rx(evtBuf, sizeof(WMT_PATCH_EVT), &u4Res);
+		if ((iRet || (u4Res != sizeof(WMT_PATCH_EVT))) &&
+		    (fragSeq == (fragNum - 1))) {
+			/*
+			 * The last fragment makes the firmware write its
+			 * patch area, so its response can arrive after the
+			 * normal RX window. Retry the receive before giving
+			 * up on the download.
+			 */
+			for (retry = 0; retry < 3; retry++) {
+				WMT_WARN_FUNC("retry last patch evt (%d)\n", retry);
+				osal_sleep_ms(20);
+				osal_memset(evtBuf, 0, sizeof(evtBuf));
+				iRet = wmt_core_rx(evtBuf,
+						   sizeof(WMT_PATCH_EVT),
+						   &u4Res);
+				if (!iRet && (u4Res == sizeof(WMT_PATCH_EVT)))
+					break;
+			}
+		}
 		if (iRet || (u4Res != sizeof(WMT_PATCH_EVT))) {
 			WMT_ERR_FUNC("wmt_core: read WMT_PATCH_EVT length(%lu, %d) fail(%d)\n", sizeof(WMT_PATCH_EVT),
 				     u4Res, iRet);

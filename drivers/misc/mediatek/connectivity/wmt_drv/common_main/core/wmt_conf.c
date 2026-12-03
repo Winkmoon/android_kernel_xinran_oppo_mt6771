@@ -23,6 +23,7 @@
 #include "wmt_dev.h"
 #include "wmt_conf.h"
 #include "wmt_detect.h"
+#include <soc/oppo/oppo_project.h>
 
 
 /*******************************************************************************
@@ -597,6 +598,7 @@ INT32 wmt_conf_set_cfg_file(const PINT8 name)
 INT32 wmt_conf_read_file(VOID)
 {
 	INT32 ret = -1;
+	INT32 cfg_ret;
 	ENUM_WMT_CHIP_TYPE chip_type;
 
 	osal_memset(&gDevWmt.rWmtGenConf, 0, osal_sizeof(gDevWmt.rWmtGenConf));
@@ -605,7 +607,10 @@ INT32 wmt_conf_read_file(VOID)
 	if (chip_type == WMT_CHIP_TYPE_SOC) {
 		osal_memset(&gDevWmt.cWmtcfgName[0], 0, osal_sizeof(gDevWmt.cWmtcfgName));
 
-		osal_strncat(&(gDevWmt.cWmtcfgName[0]), CUST_CFG_WMT_SOC, osal_sizeof(CUST_CFG_WMT_SOC));
+		/* OPPO ships per-project SOC configs, e.g. WMT_SOC_17197.cfg. */
+		osal_snprintf(&(gDevWmt.cWmtcfgName[0]),
+			      osal_sizeof(gDevWmt.cWmtcfgName),
+			      CUST_CFG_WMT_SOC_PROJECT, get_project());
 	}
 
 	if (!osal_strlen(&(gDevWmt.cWmtcfgName[0]))) {
@@ -614,8 +619,18 @@ INT32 wmt_conf_read_file(VOID)
 		return ret;
 	}
 	WMT_DBG_FUNC("WMT config file:%s\n", &(gDevWmt.cWmtcfgName[0]));
-	if (0 ==
-	    wmt_dev_patch_get(&gDevWmt.cWmtcfgName[0], (osal_firmware **) &gDevWmt.pWmtCfg)) {
+	cfg_ret = wmt_dev_patch_get(&gDevWmt.cWmtcfgName[0],
+				    (osal_firmware **) &gDevWmt.pWmtCfg);
+	if (cfg_ret && (chip_type == WMT_CHIP_TYPE_SOC)) {
+		WMT_INFO_FUNC("project config %s not found, fallback to %s\n",
+			      &(gDevWmt.cWmtcfgName[0]), CUST_CFG_WMT_SOC);
+		osal_memset(&gDevWmt.cWmtcfgName[0], 0, osal_sizeof(gDevWmt.cWmtcfgName));
+		osal_strncat(&(gDevWmt.cWmtcfgName[0]), CUST_CFG_WMT_SOC,
+			     osal_sizeof(CUST_CFG_WMT_SOC));
+		cfg_ret = wmt_dev_patch_get(&gDevWmt.cWmtcfgName[0],
+					    (osal_firmware **) &gDevWmt.pWmtCfg);
+	}
+	if (0 == cfg_ret) {
 		/*get full name patch success */
 		WMT_DBG_FUNC("get full file name(%s) buf(0x%p) size(%zu)\n",
 			      &gDevWmt.cWmtcfgName[0], gDevWmt.pWmtCfg->data,
