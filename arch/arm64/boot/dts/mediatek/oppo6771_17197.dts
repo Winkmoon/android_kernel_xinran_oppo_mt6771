@@ -565,16 +565,11 @@
 	pinctrl-12 = <&gpio_u3_switch_disable>;
 	status = "okay";
 
-	usb_switch-data {
-		en_pin_num = <0>;
-		en_pin_val = <0>; /*DISABLE=0 ENABLE=1*/
-		sel_pin_num = <177>;
-		sel_pin_val = <1>; /*CC1=1, CC2=2*/
-		c1_pin_num = <18>;
-		c1_pin_val = <2>; /*Low=0, HighZ=1, High=2*/
-		c2_pin_num = <17>;
-		c2_pin_val = <1>;
-	};
+	/*
+	 * The R15 has no USB3 redriver/switch.  The generic 17197 template
+	 * described one using GPIO177 as the select line, but that pin is a
+	 * fingerprint ID strap on this board, so leave the switch disabled.
+	 */
 };
 /* USB TYPEC GPIO end */
 
