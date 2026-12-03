@@ -29,6 +29,8 @@ extern char *saved_command_line;
 #define FP_GPIO_PREFIX_NODE    "oplus,fp_gpio_"
 #define FP_GPIO_NUM_NODE       "oplus,fp_gpio_num"
 #define FP_ID_VALUE_NODE       "oplus,fp-id"
+#define OPPO_FP_GPIO_NODE      "oppo,fp_gpio"
+#define OPPO_FP_ID_VALUE_NODE  "oppo,fp-id"
 #define FP_VENDOR_CHIP_NODE    "vendor-chip"
 #define FP_CHIP_NAME_NODE      "chip-name"
 #define FP_ENG_MENU_NODE       "eng-menu"
@@ -56,6 +58,7 @@ static int fp_gpio_parse_parent_dts(struct fp_data *fp_data)
 {
     int ret = FP_OK;
     int fp_id_index = 0;
+    bool legacy_gpio = false;
     struct device *dev = NULL;
     struct device_node *np = NULL;
 
@@ -68,9 +71,16 @@ static int fp_gpio_parse_parent_dts(struct fp_data *fp_data)
 
     ret = of_property_read_u32(np, FP_GPIO_NUM_NODE, &(fp_data->fp_id_amount));
     if (ret) {
-        dev_err(fp_data->dev, "the param %s is not found !\n", FP_GPIO_NUM_NODE);
-        ret = -FP_ERROR_GENERAL;
-        goto exit;
+        ret = of_property_count_elems_of_size(np, OPPO_FP_GPIO_NODE, sizeof(u32));
+        if (ret <= 0) {
+            dev_err(fp_data->dev, "neither %s nor %s is found !\n",
+                    FP_GPIO_NUM_NODE, OPPO_FP_GPIO_NODE);
+            ret = -FP_ERROR_GENERAL;
+            goto exit;
+        }
+        fp_data->fp_id_amount = ret;
+        legacy_gpio = true;
+        ret = 0;
     }
 
     if(fp_data->fp_id_amount > MAX_ID_AMOUNT) {
@@ -83,9 +93,22 @@ static int fp_gpio_parse_parent_dts(struct fp_data *fp_data)
 
     for (fp_id_index = 0; fp_id_index < fp_data->fp_id_amount; fp_id_index++) {
         char fp_gpio_current_node[FP_ID_MAX_LENGTH] = {0};
-        snprintf(fp_gpio_current_node, FP_ID_MAX_LENGTH - 1, "%s%d", FP_GPIO_PREFIX_NODE, fp_id_index);
-        dev_info(fp_data->dev, "fp_gpio_current_node: %s\n", fp_gpio_current_node);
-        fp_data->gpio_index[fp_id_index] = of_get_named_gpio(np, fp_gpio_current_node, 0);
+        if (legacy_gpio) {
+            u32 gpio_num = 0;
+            ret = of_property_read_u32_index(np, OPPO_FP_GPIO_NODE,
+                                             fp_id_index, &gpio_num);
+            if (ret) {
+                dev_err(fp_data->dev, "the param %s is not found !\n",
+                        OPPO_FP_GPIO_NODE);
+                ret = -FP_ERROR_GENERAL;
+                goto exit;
+            }
+            fp_data->gpio_index[fp_id_index] = gpio_num;
+        } else {
+            snprintf(fp_gpio_current_node, FP_ID_MAX_LENGTH - 1, "%s%d", FP_GPIO_PREFIX_NODE, fp_id_index);
+            dev_info(fp_data->dev, "fp_gpio_current_node: %s\n", fp_gpio_current_node);
+            fp_data->gpio_index[fp_id_index] = of_get_named_gpio(np, fp_gpio_current_node, 0);
+        }
         if (fp_data->gpio_index[fp_id_index] < 0) {
             dev_err(fp_data->dev, "the param %s is not found !\n", fp_gpio_current_node);
             ret = -FP_ERROR_GENERAL;
@@ -172,13 +195,20 @@ static int fp_gpio_parse_child_dts(struct fp_data *fp_data)
     int fpsensor_type = FP_UNKNOWN;
     int child_fp_id[MAX_ID_AMOUNT] = {0};
     bool found_matched_sensor = false;
-    uint32_t child_amount = 0;
+    int child_amount = 0;
+    const char *id_node = FP_ID_VALUE_NODE;
     const char *chip_name = NULL, *eng_menu = NULL;
     struct device *dev = fp_data->dev;
     struct device_node *child = NULL, *np = dev->of_node;
 
     for_each_available_child_of_node(np, child) {
         child_amount = of_property_count_elems_of_size(child, FP_ID_VALUE_NODE, sizeof(u32));
+        if (child_amount <= 0) {
+            id_node = OPPO_FP_ID_VALUE_NODE;
+            child_amount = of_property_count_elems_of_size(child, id_node, sizeof(u32));
+        } else {
+            id_node = FP_ID_VALUE_NODE;
+        }
         if (child_amount != fp_data->fp_id_amount) {
             ret = -FP_ERROR_GENERAL;
             dev_err(fp_data->dev, "amount not equal ! \n");
@@ -190,9 +220,9 @@ static int fp_gpio_parse_child_dts(struct fp_data *fp_data)
         }
 
         for (child_node_index = 0; child_node_index < child_amount; child_node_index++) {
-            ret = of_property_read_u32_index(child, FP_ID_VALUE_NODE, child_node_index, &(child_fp_id[child_node_index]));
+            ret = of_property_read_u32_index(child, id_node, child_node_index, &(child_fp_id[child_node_index]));
             if (ret) {
-                dev_err(fp_data->dev, "the param %s is not found !\n", FP_ID_VALUE_NODE);
+                dev_err(fp_data->dev, "the param %s is not found !\n", id_node);
                 ret = -FP_ERROR_GENERAL;
                 goto exit;
 
@@ -411,6 +441,7 @@ static int oppo_fp_common_remove(struct platform_device *pdev)
 
 static struct of_device_id oppo_fp_common_match_table[] = {
     {   .compatible = "oplus,fp_common", },
+    {   .compatible = "oppo,fp_common", },
     {}
 };
 
