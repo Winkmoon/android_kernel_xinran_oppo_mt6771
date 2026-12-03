@@ -1041,7 +1041,8 @@ static UINT64 consys_get_options(VOID)
 			OPT_SET_OSC_TYPE |
 			OPT_SET_COREDUMP_LEVEL |
 			OPT_WIFI_LTE_COEX_TABLE_2 |
-			OPT_NORMAL_PATCH_DWN_2;
+			OPT_NORMAL_PATCH_DWN_2 |
+			OPT_PATCH_CHECKSUM;
 	return options;
 }
 static INT32 consys_is_ant_swap_enable_by_hwid(INT32 pin_num)
