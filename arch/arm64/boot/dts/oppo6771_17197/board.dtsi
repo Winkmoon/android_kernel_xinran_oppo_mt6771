@@ -179,6 +179,19 @@
 		debounce = <32000>;
 		status = "okay";
 	};
+
+	/* R15 VOOC AP data line is GPIO14, shared with charging data. */
+	vooc_ap_data: vooc_ap_data {
+		compatible = "mediatek, VOOC_AP_DATA-eint";
+		interrupt-parent = <&pio>;
+		interrupts = <14 IRQ_TYPE_EDGE_FALLING 14 0>;
+		status = "okay";
+	};
+
+	vooc_ap_data_new_function: vooc_ap_data_new_function {
+		compatible = "mediatek, VOOC_EINT_NEW_FUNCTION";
+		status = "okay";
+	};
 };
 
 &pio {
