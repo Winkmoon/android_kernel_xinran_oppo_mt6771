@@ -66,6 +66,8 @@ static int init_project_version_oldcdt(void)
 	printk("init_project_version_oldcdt start\n");
 
 	np = of_find_node_by_name(NULL, "oplus_project");
+	if (!np)
+		np = of_find_node_by_name(NULL, "oppo_project");
 	if(!np){
 		printk("init_project_version error1");
 		return -1;

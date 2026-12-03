@@ -139,6 +139,11 @@
 		compatible = "oppo,oplus_project";
 	};
 
+	/* A10 bootloaders inject the project data into oppo_project. */
+	oppo_project: oppo_project {
+		compatible = "oppo,oppo_project";
+	};
+
 	oplus_devinfo: oplus_devinfo {
 		compatible = "oppo-devinfo";
 		aboard-gpio0 = <&pio 176 0x00>;

@@ -99,6 +99,8 @@ static void init_project_version(void)
 
     /*get project info from dts for MTK*/
     np = of_find_node_by_name(NULL, "oplus_project");
+    if (!np)
+        np = of_find_node_by_name(NULL, "oppo_project");
     if(np){
 
         ret = of_property_read_u32(np,"nVersion", &(local_ProjectInfoCDT.Version));
@@ -237,6 +239,10 @@ unsigned int is_new_cdt(void)/*Q and R is new*/
     struct device_node *np = NULL;
     int ret = -1;
     np = of_find_node_by_name(NULL, "oplus_project");
+    if (!np)
+        np = of_find_node_by_name(NULL, "oppo_project");
+    if (!np)
+        return 0;
     ret = of_property_read_u32(np,"newcdt", &newcdt);
     if(ret){
 //        pr_err("read newcdt fail\n");
