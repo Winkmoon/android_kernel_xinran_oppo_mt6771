@@ -7865,6 +7865,35 @@ irqreturn_t ISP_Irq_CAM(enum ISP_IRQ_TYPE_ENUM irq_module)
 			IspInfo.IrqCntInfo.m_warn_int_mark[module]);
 		ISP_WR32(CAM_REG_CTL_RAW_INT_EN(reg_module), IrqEnableNew);
 
+		/*
+		 * The A10 camera HAL waits for AAO/AFO/PDO/PSO DMA completion
+		 * through ISP_WaitIrq, but it does not program the DMA interrupt
+		 * enable register itself.  The A11 HAL does that in userspace, so
+		 * this driver never touched RAW_INT2_EN.  Keep the statistics DMA
+		 * interrupts enabled here, otherwise every AAO wait times out and
+		 * the HAL stops queueing frames (CAMA Lost p1 done).
+		 */
+		{
+			unsigned int dma_irq_en;
+			unsigned int dma_irq_new;
+			static bool dma_irq_logged;
+
+			dma_irq_en = ISP_RD32(
+				CAM_REG_CTL_RAW_INT2_EN(reg_module));
+			dma_irq_new = dma_irq_en |
+				AAO_DONE_ST | AFO_DONE_ST |
+				PDO_DONE_ST | PSO_DONE_ST;
+			if (dma_irq_new != dma_irq_en) {
+				ISP_WR32(CAM_REG_CTL_RAW_INT2_EN(reg_module),
+					dma_irq_new);
+				if (!dma_irq_logged) {
+					dma_irq_logged = true;
+					LOG_INF("enable A10 stats DMA irq:0x%x\n",
+						dma_irq_new);
+				}
+			}
+		}
+
 		IspInfo.IrqCntInfo.m_err_int_mark[module] = 0;
 		IspInfo.IrqCntInfo.m_warn_int_mark[module] = 0;
 		IspInfo.IrqCntInfo.m_int_usec[module] = 0;
