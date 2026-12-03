@@ -19,6 +19,7 @@ obj-$(CONFIG_OPPO_SVELTE)     +=  oppo_svelte/
 
 #ifdef VENDOR_EDIT
 obj-$(CONFIG_OPPO_WAKELOCK_PROFILER)     +=  oppo_wakelock_profiler/
+obj-$(CONFIG_OPPO_HYPNUS)     +=  oppo_hypnus/
 #endif /* VENDOR_EDIT */
 
 #ifdef OPLUS_FEATURE_MEMLEAK_DETECT
