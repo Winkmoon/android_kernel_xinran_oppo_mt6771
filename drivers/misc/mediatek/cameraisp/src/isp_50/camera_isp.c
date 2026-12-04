@@ -119,7 +119,7 @@ static u32 target_clk;
 
 #define ISP_DEV_NAME                "camera-isp"
 #define SMI_LARB_MMU_CTL            (1)
-/*#define ENABLE_WAITIRQ_LOG*/ /* wait irq debug logs */
+#define ENABLE_WAITIRQ_LOG /* wait irq debug logs */
 /* #define ENABLE_STT_IRQ_LOG show STT irq debug logs */
 
 /* Queue timestamp for deque. Update when non-drop frame @SOF */
