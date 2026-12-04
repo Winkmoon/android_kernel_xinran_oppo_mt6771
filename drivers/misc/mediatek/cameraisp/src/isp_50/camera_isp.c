@@ -2162,29 +2162,6 @@ static int ISP_WaitIrq(struct ISP_WAIT_IRQ_STRUCT *WaitIrq)
 	 * set the matching CAM_REG_CTL_DMA_EN request bits.  Enable the engine
 	 * here; completion is still reported only by the real hardware IRQ.
 	 */
-	if (WaitIrq->EventInfo.St_type == DMA_INT &&
-	    WaitIrq->Type <= ISP_IRQ_TYPE_INT_CAM_C_ST) {
-		unsigned int dma_en;
-		unsigned int dma_want = 0;
-		unsigned int status = WaitIrq->EventInfo.Status;
-
-		if (status & AAO_DONE_ST)
-			dma_want |= 0x20; /* AAO */
-		if (status & AFO_DONE_ST)
-			dma_want |= 0x08; /* AFO */
-		if (status & PDO_DONE_ST)
-			dma_want |= 0x400; /* PDO */
-		if (status & PSO_DONE_ST)
-			dma_want |= 0x40; /* PSO */
-
-		if (dma_want) {
-			dma_en = ISP_RD32(CAM_REG_CTL_DMA_EN(WaitIrq->Type));
-			if ((dma_en | dma_want) != dma_en)
-				ISP_WR32(CAM_REG_CTL_DMA_EN(WaitIrq->Type),
-					dma_en | dma_want);
-		}
-	}
-
 	/* 1. wait type update */
 	if (WaitIrq->EventInfo.Clear == ISP_IRQ_CLEAR_STATUS) {
 		spin_lock_irqsave(&(IspInfo.SpinLockIrq[WaitIrq->Type]), flags);
