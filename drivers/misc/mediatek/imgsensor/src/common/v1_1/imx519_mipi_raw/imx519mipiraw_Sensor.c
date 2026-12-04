@@ -412,10 +412,41 @@ static void set_max_framerate(UINT16 framerate,kal_bool min_framelength_en)
 	//kal_int16 dummy_line;
 	kal_uint32 frame_length = imgsensor.frame_length;
 
+	if (framerate == 0)
+		framerate = imgsensor_info.pre.max_framerate;
+
 	LOG_INF("framerate = %d, min framelength should enable %d\n", framerate,
 		min_framelength_en);
 
-	frame_length = imgsensor.pclk / framerate * 10 / imgsensor.line_length;
+	{
+		static int fps_log_cnt;
+		if (fps_log_cnt < 15 || (fps_log_cnt % 200) == 0)
+			LOG_INF("[fps] req=%d en=%d pclk=%u ll=%u min_fl=%u\n",
+				framerate, min_framelength_en, imgsensor.pclk,
+				imgsensor.line_length, imgsensor.min_frame_length);
+		fps_log_cnt++;
+	}
+
+	{
+		/*
+		 * Hard ceiling: the A10 HAL paces its P1 buffers for ~30fps, so
+		 * whatever the 3A asks for, never let the frame length exceed the
+		 * one that gives 296 (29.6fps).  A longer frame only makes every
+		 * P1 frame look late to the HAL.
+		 */
+		kal_uint32 _pl = imgsensor.pclk;
+		kal_uint32 _ll = imgsensor.line_length;
+		kal_uint32 _fl_30;
+
+		if (_pl == 0 || _ll == 0) {
+			_pl = 1384000000;
+			_ll = 6400;
+		}
+		frame_length = _pl / framerate * 10 / _ll;
+		_fl_30 = _pl / 296 * 10 / _ll;
+		if (_fl_30 != 0 && frame_length > _fl_30)
+			frame_length = _fl_30;
+	}
 	spin_lock(&imgsensor_drv_lock);
 	if (frame_length >= imgsensor.min_frame_length)
 		imgsensor.frame_length = frame_length;
@@ -428,8 +459,18 @@ static void set_max_framerate(UINT16 framerate,kal_bool min_framelength_en)
 		imgsensor.frame_length = imgsensor_info.max_frame_length;
 		imgsensor.dummy_line = imgsensor.frame_length - imgsensor.min_frame_length;
 	}
-	if (min_framelength_en)
-		imgsensor.min_frame_length = imgsensor.frame_length;
+	/*
+	 * Never latch the frame length floor here.
+	 *
+	 * The A10 HAL always calls this with min_framelength_en == 0 and
+	 * expects the sensor to follow the requested frame rate for the
+	 * whole session.  Latching min_frame_length makes every later call
+	 * fall back to that first (slow) value, so the sensor ends up
+	 * running far below the frame rate the HAL paces its buffers with:
+	 * every P1 frame then looks late to the HAL and it never marks a
+	 * buffer as ready, which freezes the preview after one frame.
+	 */
+	(void)min_framelength_en;
 	spin_unlock(&imgsensor_drv_lock);
 	set_dummy();
 }	/*	set_max_framerate  */
@@ -451,6 +492,26 @@ static void write_shutter(kal_uint32 shutter)
 		imgsensor.frame_length = imgsensor.min_frame_length;
 	if (imgsensor.frame_length > imgsensor_info.max_frame_length)
 		imgsensor.frame_length = imgsensor_info.max_frame_length;
+
+	/*
+	 * Same 30fps ceiling here: a long exposure must not stretch the
+	 * frame beyond what the HAL expects, otherwise every frame is
+	 * reported late and no P1 buffer is ever handed back.
+	 */
+	{
+		kal_uint32 _pl = imgsensor.pclk;
+		kal_uint32 _ll = imgsensor.line_length;
+		kal_uint32 _fl_30;
+
+		if (_pl == 0 || _ll == 0) {
+			_pl = 1384000000;
+			_ll = 6400;
+		}
+		_fl_30 = _pl / 296 * 10 / _ll;
+		if (_fl_30 != 0 && imgsensor.frame_length > _fl_30)
+			imgsensor.frame_length = _fl_30;
+	}
+
 	spin_unlock(&imgsensor_drv_lock);
 	if (shutter < imgsensor_info.min_shutter)
 		shutter = imgsensor_info.min_shutter;

@@ -119,7 +119,7 @@ static u32 target_clk;
 
 #define ISP_DEV_NAME                "camera-isp"
 #define SMI_LARB_MMU_CTL            (1)
-#define ENABLE_WAITIRQ_LOG /* wait irq debug logs */
+/*#define ENABLE_WAITIRQ_LOG*/ /* wait irq debug logs */
 /* #define ENABLE_STT_IRQ_LOG show STT irq debug logs */
 
 /* Queue timestamp for deque. Update when non-drop frame @SOF */
@@ -6436,10 +6436,16 @@ enum CAM_FrameST Irq_CAM_FrameStatus(
 		}
 	}
 
-	if (product == 1)
-		return CAM_FST_LAST_WORKING_FRAME;
-	else
-		return CAM_FST_NORMAL;
+	/*
+	 * The FBC based bookkeeping above is only meaningful when the DMA
+	 * actually runs frame buffer compression.  The A10 HAL programs the
+	 * output ports without FBC, so FBC_NUM - FBC_CNT evaluates to 1 for
+	 * every frame of the whole session.  Reporting that as
+	 * CAM_FST_LAST_WORKING_FRAME makes the HAL believe the stream is
+	 * over (it stops dequeuing P1 buffers and the preview freezes after
+	 * a single frame), so a completed frame is always NORMAL here.
+	 */
+	return CAM_FST_NORMAL;
 }
 
 #if (TIMESTAMP_QUEUE_EN == 1)
@@ -6651,10 +6657,16 @@ static enum CAM_FrameST Irq_CAM_SttFrameStatus(
 			return CAM_FST_DROP_FRAME;
 	}
 
-	if (product == 1)
-		return CAM_FST_LAST_WORKING_FRAME;
-	else
-		return CAM_FST_NORMAL;
+	/*
+	 * The FBC based bookkeeping above is only meaningful when the DMA
+	 * actually runs frame buffer compression.  The A10 HAL programs the
+	 * output ports without FBC, so FBC_NUM - FBC_CNT evaluates to 1 for
+	 * every frame of the whole session.  Reporting that as
+	 * CAM_FST_LAST_WORKING_FRAME makes the HAL believe the stream is
+	 * over (it stops dequeuing P1 buffers and the preview freezes after
+	 * a single frame), so a completed frame is always NORMAL here.
+	 */
+	return CAM_FST_NORMAL;
 
 }
 
@@ -7689,6 +7701,24 @@ irqreturn_t ISP_Irq_CAM(enum ISP_IRQ_TYPE_ENUM irq_module)
 	DmaStatus = ISP_RD32(CAM_REG_CTL_RAW_INT2_STATUS(reg_module));
 	WarnStatus_2 = ISP_RD32(CAM_REG_CTL_RAW_INT3_STATUS(reg_module));
 	spin_unlock(&(IspInfo.SpinLockIrq[module]));
+
+	/*
+	 * Bring-up probe: cam_regs.h in this tree carries the MT6758 bit
+	 * layout, so print the raw status registers to find out which bits
+	 * this SoC really raises (in particular whether the P1 done bit is
+	 * HW_PASS1_DON at bit 11 or something else).
+	 */
+	{
+		static int raw_log_cnt;
+
+		if (raw_log_cnt < 30 || (raw_log_cnt % 200) == 0)
+			LOG_NOTICE("RAWINT st=0x%08x dma=0x%08x int2en=0x%08x dmaen=0x%08x en=0x%08x\n",
+				   IrqStatus, DmaStatus,
+				   ISP_RD32(CAM_REG_CTL_RAW_INT2_EN(reg_module)),
+				   ISP_RD32(CAM_REG_CTL_DMA_EN(reg_module)),
+				   ISP_RD32(CAM_REG_CTL_EN(reg_module)));
+		raw_log_cnt++;
+	}
 
 
 	ErrStatus = IrqStatus & IspInfo.IrqInfo.ErrMask[module][SIGNAL_INT];
