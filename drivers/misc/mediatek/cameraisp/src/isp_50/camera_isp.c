@@ -7697,6 +7697,15 @@ irqreturn_t ISP_Irq_CAM(enum ISP_IRQ_TYPE_ENUM irq_module)
 		IspInfo.IrqInfo.Warn2Mask[module][SIGNAL_INT];
 	IrqStatus = IrqStatus & IspInfo.IrqInfo.Mask[module][SIGNAL_INT];
 
+	/*
+	 * The A10 HAL waits for HW_PASS1_DON on the CAM path, while
+	 * this BSP only raises SW_PASS1_DON for the same completed
+	 * frame.  Publish both so the HAL can dequeue the P1 buffer
+	 * and start the P2 preview pipe.
+	 */
+	if (IrqStatus & SW_PASS1_DON_ST)
+		IrqStatus |= HW_PASS1_DON_ST;
+
 	/* Check ERR/WRN ISR times, if it occur too frequently,
 	 * mark it for avoding keep enter ISR
 	 * It will happen KE
