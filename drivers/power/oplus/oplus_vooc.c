@@ -1581,7 +1581,13 @@ static int init_vooc_proc(struct oplus_vooc_chip *chip)
 {
 	strcpy(chip->manufacture_info.version, "0");
 	if (get_vooc_mcu_type(chip) == OPLUS_VOOC_MCU_HWID_STM8S) {
-		snprintf(chip->fw_path, MAX_FW_NAME_LENGTH, "fastchg/%d/oplus_vooc_fw.bin", get_project());
+		const char *fw_name = "oplus_vooc_fw.bin";
+
+		/* R15 userspace checks the stock filename before triggering an update. */
+		if (get_project() == 17197)
+			fw_name = "oppo_vooc_fw.bin";
+		snprintf(chip->fw_path, MAX_FW_NAME_LENGTH, "fastchg/%d/%s",
+			get_project(), fw_name);
 	} else if (get_vooc_mcu_type(chip) == OPLUS_VOOC_MCU_HWID_N76E) {
 		snprintf(chip->fw_path, MAX_FW_NAME_LENGTH, "fastchg/%d/oplus_vooc_fw_n76e.bin", get_project());
 	} else if (get_vooc_mcu_type(chip) == OPLUS_VOOC_ASIC_HWID_RK826) {
