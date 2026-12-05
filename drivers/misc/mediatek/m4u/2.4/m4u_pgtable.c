@@ -1065,7 +1065,9 @@ int m4u_map_sgtable(struct m4u_domain *m4u_domain, unsigned int mva,
 				"%s: ret: %d, i: %d, sg->dma: 0x%lx, sg->phy: 0x%lx, sg->offset: 0x%x\n",
 					__func__, ret, i,
 					(unsigned long)sg_dma_address(sg),
-					(unsigned long)sg_phys(sg), sg->offset);
+					(unsigned long)(sg_page(sg) ?
+						sg_phys(sg) : sg_dma_address(sg)),
+					sg->offset);
 			goto err_out;
 		} else {
 			map_mva += len;

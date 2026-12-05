@@ -4174,12 +4174,23 @@ static dev_t DPEDevNo;
 static struct cdev *pDPECharDrv;
 static struct class *pDPEClass;
 
+static int DPE_mmap(struct file *file, struct vm_area_struct *vma)
+{
+	if (vma->vm_pgoff != (DPE_BASE_HW >> PAGE_SHIFT) ||
+	    vma->vm_end - vma->vm_start != DPE_REG_RANGE)
+		return -EINVAL;
+
+	vma->vm_page_prot = pgprot_noncached(vma->vm_page_prot);
+	return remap_pfn_range(vma, vma->vm_start, vma->vm_pgoff,
+			       DPE_REG_RANGE, vma->vm_page_prot);
+}
+
 static const struct file_operations DPEFileOper = {
 	.owner = THIS_MODULE,
 	.open = DPE_open,
 	.release = DPE_release,
 	/* .flush   = mt_DPE_flush, */
-	/* .mmap = DPE_mmap, */
+	.mmap = DPE_mmap,
 	.unlocked_ioctl = DPE_ioctl,
 #ifdef CONFIG_COMPAT
 	.compat_ioctl = DPE_ioctl_compat,

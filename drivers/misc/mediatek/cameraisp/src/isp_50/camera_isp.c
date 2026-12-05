@@ -1556,10 +1556,9 @@ static int ISP_ReadReg(struct ISP_REG_IO_STRUCT *pRegIo)
 		goto EXIT;
 	}
 
-	if (regBase < ISP_CAMSV0_BASE)
-		ispRange = ISP_REG_RANGE;
-	else
-		ispRange = PAGE_SIZE;
+	/* CAM A/B/C have 8 KiB windows; UNI and CAMSV have 4 KiB. */
+	ispRange = (reg.module >= ISP_CAM_A_IDX && reg.module <= ISP_CAM_C_IDX)
+		? 0x2000 : 0x1000;
 
 	for (i = 0; i < pRegIo->Count; i++) {
 		if (get_user(reg.Addr, (unsigned int *)&pData->Addr) != 0) {
@@ -1654,10 +1653,8 @@ static int ISP_WriteRegToHw(
 	if (dbgWriteReg)
 		LOG_DBG("- E.\n");
 
-	if (regBase < ISP_CAMSV0_BASE)
-		ispRange = ISP_REG_RANGE;
-	else
-		ispRange = PAGE_SIZE;
+	ispRange = (pReg->module >= ISP_CAM_A_IDX && pReg->module <= ISP_CAM_C_IDX)
+		? 0x2000 : 0x1000;
 
 	/*  */
 	for (i = 0; i < Count; i++) {
@@ -4039,7 +4036,8 @@ static long ISP_ioctl(struct file *pFile, unsigned int Cmd, unsigned long Param)
 		}
 		break;
 	case ISP_NOTE_CQTHR0_BASE: {
-		unsigned int cq0_data[ISP_CAM_C_IDX + 1][2] = {{0} };
+		/* The R15 HAL passes three packed {device node, CQ0 base} pairs. */
+		unsigned int cq0_data[3][2];
 
 		if (copy_from_user(cq0_data, (void *)Param,
 			sizeof(cq0_data)) != 0) {
@@ -4048,7 +4046,7 @@ static long ISP_ioctl(struct file *pFile, unsigned int Cmd, unsigned long Param)
 			break;
 		}
 
-		for (i = ISP_CAM_A_IDX; i <= ISP_CAM_C_IDX; i++) {
+		for (i = 0; i < ARRAY_SIZE(cq0_data); i++) {
 			unsigned int cam = cq0_data[i][0];
 
 			if ((cam >= ISP_CAM_A_IDX) &&

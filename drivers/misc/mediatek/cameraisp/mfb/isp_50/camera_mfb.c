@@ -3143,12 +3143,23 @@ static dev_t MFBDevNo;
 static struct cdev *pMFBCharDrv;
 static struct class *pMFBClass;
 
+static int MFB_mmap(struct file *file, struct vm_area_struct *vma)
+{
+	if (vma->vm_pgoff != (MFB_BASE_HW >> PAGE_SHIFT) ||
+	    vma->vm_end - vma->vm_start != MFB_REG_RANGE)
+		return -EINVAL;
+
+	vma->vm_page_prot = pgprot_noncached(vma->vm_page_prot);
+	return remap_pfn_range(vma, vma->vm_start, vma->vm_pgoff,
+			       MFB_REG_RANGE, vma->vm_page_prot);
+}
+
 static const struct file_operations MFBFileOper = {
 	.owner = THIS_MODULE,
 	.open = MFB_open,
 	.release = MFB_release,
 	/* .flush   = mt_MFB_flush, */
-	/* .mmap = MFB_mmap, */
+	.mmap = MFB_mmap,
 	.unlocked_ioctl = MFB_ioctl,
 #ifdef CONFIG_COMPAT
 	.compat_ioctl = MFB_ioctl_compat,

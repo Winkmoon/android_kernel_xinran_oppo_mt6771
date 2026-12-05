@@ -225,6 +225,9 @@ u64 ion_client_buf_dump(struct ion_heap *heap, struct ion_client *client)
 
 bool ion_buffer_fault_user_mappings(struct ion_buffer *buffer)
 {
+	/* MAP_MVA imports an existing mapping, including PFN-only entries. */
+	if (buffer->heap->id == ION_HEAP_TYPE_MULTIMEDIA_MAP_MVA)
+		return false;
 	return (buffer->flags & ION_FLAG_CACHED) &&
 		!(buffer->flags & ION_FLAG_CACHED_NEEDS_SYNC);
 }
@@ -386,6 +389,12 @@ static struct ion_buffer *ion_buffer_create(struct ion_heap *heap,
 	 * cached mapping that mapping has been invalidated
 	 */
 	for_each_sg(buffer->sg_table->sgl, sg, buffer->sg_table->nents, i) {
+		if (heap->id == ION_HEAP_TYPE_MULTIMEDIA_MAP_MVA &&
+		    !sg_page(sg)) {
+			/* M4U already filled the physical address for VM_PFNMAP. */
+			sg->length = sg_dma_len(sg);
+			continue;
+		}
 		sg_dma_address(sg) = sg_phys(sg);
 		sg_dma_len(sg) = sg->length;
 	}

@@ -2027,7 +2027,6 @@ EXIT:
 /**************************************************************
  *
  **************************************************************/
-/*
 static signed int DIP_WriteRegToHw(
 	struct DIP_REG_STRUCT *pReg,
 	unsigned int         Count)
@@ -2075,12 +2074,10 @@ static signed int DIP_WriteRegToHw(
 
 	return Ret;
 }
-*/
 
 /**************************************************************
  *
  **************************************************************/
-/*
 static signed int DIP_WriteReg(struct DIP_REG_IO_STRUCT *pRegIo)
 {
 	signed int Ret = 0;
@@ -2130,7 +2127,6 @@ EXIT:
 	}
 	return Ret;
 }
-*/
 /**************************************************************
  *
  **************************************************************/
@@ -3600,9 +3596,7 @@ static long DIP_ioctl(
 			(void *)Param,
 			sizeof(struct DIP_REG_IO_STRUCT)) == 0) {
 /* 2nd layer behavoir of copy from user is implemented in DIP_WriteReg(...) */
-			/* Ret = DIP_WriteReg(&RegIo);*/
-			LOG_ERR("Not Support Wrire Reg.\n");
-			Ret = -EFAULT;
+			Ret = DIP_WriteReg(&RegIo);
 		} else {
 			LOG_ERR("copy_from_user failed\n");
 			Ret = -EFAULT;

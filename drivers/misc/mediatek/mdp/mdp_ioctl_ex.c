@@ -261,7 +261,7 @@ static s32 mdp_process_read_request(struct mdp_read_readback *req_user)
 		}
 
 		addrs = kcalloc(count, sizeof(u32), GFP_KERNEL);
-		if (!ids) {
+		if (!addrs) {
 			CMDQ_ERR("[READ_PA] fail to alloc addr buf\n");
 			status = -ENOMEM;
 			break;
@@ -521,6 +521,8 @@ static s32 translate_user_job(struct mdp_submit *user_job,
 				break;
 			}
 		}
+		if (status < 0)
+			break;
 		remain_count -= copy_count;
 		cur_src += copy_size;
 	}
@@ -622,6 +624,17 @@ static int mdp_implement_read_v1(struct mdp_submit *user_job,
 	return status;
 }
 
+static void mdp_free_job_mapping(struct mdp_job_mapping *mapping)
+{
+	u32 i;
+
+	if (!mapping)
+		return;
+	for (i = 0; i < mapping->handle_count; i++)
+		mdp_ion_free_handle(mapping->handles[i]);
+	kfree(mapping);
+}
+
 #define CMDQ_MAX_META_COUNT 0x100000
 
 static s32 mdp_async_exec_common(struct file *pf,
@@ -715,7 +728,7 @@ static s32 mdp_async_exec_common(struct file *pf,
 	if (status < 0) {
 		CMDQ_ERR("%s translate fail:%d\n", __func__, status);
 		cmdq_task_destroy(handle);
-		kfree(mapping_job);
+		mdp_free_job_mapping(mapping_job);
 		kfree(cmd_buf.va_base);
 		goto done;
 	}
@@ -724,14 +737,14 @@ static s32 mdp_async_exec_common(struct file *pf,
 	if (status < 0) {
 		CMDQ_ERR("%s read_v1 fail:%d\n", __func__, status);
 		cmdq_task_destroy(handle);
-		kfree(mapping_job);
+		mdp_free_job_mapping(mapping_job);
 		kfree(cmd_buf.va_base);
 		goto done;
 	}
 
 	if (cmdq_handle_flush_cmd_buf(handle, &cmd_buf)) {
 		cmdq_task_destroy(handle);
-		kfree(mapping_job);
+		mdp_free_job_mapping(mapping_job);
 		kfree(cmd_buf.va_base);
 		status = -EFAULT;
 		goto done;
@@ -749,7 +762,7 @@ static s32 mdp_async_exec_common(struct file *pf,
 			cmdq_mdp_unlock_thread(handle);
 #endif
 		cmdq_task_destroy(handle);
-		kfree(mapping_job);
+		mdp_free_job_mapping(mapping_job);
 		goto done;
 	}
 
@@ -1170,7 +1183,7 @@ s32 mdp_ioctl_simulate(unsigned long param)
 	CMDQ_LOG("%s done\n", __func__);
 
 done:
-	kfree(mapping_job);
+	mdp_free_job_mapping(mapping_job);
 	kfree(cmd_buf.va_base);
 	vfree(result_buffer);
 	if (handle)

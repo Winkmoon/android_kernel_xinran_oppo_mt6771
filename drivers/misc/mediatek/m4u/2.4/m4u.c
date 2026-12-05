@@ -431,7 +431,8 @@ static phys_addr_t m4u_user_v2p(unsigned long va)
 
 static int m4u_fill_sgtable_user(struct vm_area_struct *vma,
 		unsigned long va, int page_num,
-				 struct scatterlist **pSg, int has_page)
+				 struct scatterlist **pSg, int has_page,
+				 bool writable)
 {
 	unsigned long va_align;
 	phys_addr_t pa = 0;
@@ -459,6 +460,9 @@ static int m4u_fill_sgtable_user(struct vm_area_struct *vma,
 	 */
 	if (vma->vm_flags & (VM_READ | VM_WRITE | VM_EXEC))
 		gup_flags |= FOLL_FORCE;
+	/* Imported ION buffers may be written by DMA: obtain writable pins. */
+	if (writable)
+		gup_flags = FOLL_WRITE;
 
 
 	for (i = 0; i < page_num; i++) {
@@ -555,7 +559,7 @@ static int m4u_fill_sgtable_user(struct vm_area_struct *vma,
 
 
 static int m4u_create_sgtable_user(
-	unsigned long va_align, struct sg_table *table)
+	unsigned long va_align, struct sg_table *table, bool writable)
 {
 	int ret = 0;
 	struct vm_area_struct *vma;
@@ -588,6 +592,22 @@ static int m4u_create_sgtable_user(
 			 */
 		}
 
+		/*
+		 * Camera input dma-bufs can have read-only CPU mappings.
+		 * Shared PFNMAPs do not COW; VM_MAYWRITE proves that the
+		 * caller could map the backing storage writable. Require
+		 * current read access as well, so PROT_NONE stays rejected.
+		 * Ordinary user pages still require writable GUP pins.
+		 */
+		if (writable && !(vma->vm_flags & VM_WRITE) &&
+		    (vma->vm_flags & (VM_READ | VM_SHARED | VM_MAYWRITE |
+				     VM_PFNMAP)) !=
+		    (VM_READ | VM_SHARED | VM_MAYWRITE | VM_PFNMAP)) {
+			M4UMSG("ION import denied: va=0x%lx, flags=0x%lx\n",
+				va, vma->vm_flags);
+			ret = -EFAULT;
+			goto out;
+		}
 		vma_page_num = (vma->vm_end - va) / PAGE_SIZE;
 		vma_page_num = min(vma_page_num, left_page_num);
 
@@ -597,7 +617,7 @@ static int m4u_create_sgtable_user(
 			 * without "struct page", just pure PFN
 			 */
 			ret = m4u_fill_sgtable_user(
-			vma, va, vma_page_num, &sg, 0);
+			vma, va, vma_page_num, &sg, 0, writable);
 			M4ULOG_MID(
 				"alloc_mva VM_PFNMAP va=0x%lx, page_num=0x%x\n",
 					va, vma_page_num);
@@ -606,7 +626,7 @@ static int m4u_create_sgtable_user(
 			 * coding style, WARNING:BRACES:
 			 */
 			ret = m4u_fill_sgtable_user(
-				vma, va, vma_page_num, &sg, 1);
+				vma, va, vma_page_num, &sg, 1, writable);
 			if (-1 == ret) {
 				struct vm_area_struct *vma_temp;
 
@@ -615,7 +635,7 @@ static int m4u_create_sgtable_user(
 					M4UMSG(
 						"%s cannot find vma\n",
 						__func__);
-					return -1;
+					goto out;
 				}
 				M4UMSG(
 					"%s: vm_start=0x%lx, vm_end=0x%lx, vm_flag= 0x%lx\n",
@@ -640,7 +660,8 @@ out:
 }
 
 /* make a sgtable for virtual buffer */
-struct sg_table *m4u_create_sgtable(unsigned long va, unsigned int size)
+static struct sg_table *m4u_create_sgtable_internal(unsigned long va,
+		unsigned int size, bool writable)
 {
 	struct sg_table *table;
 	int ret, i, page_num;
@@ -688,7 +709,7 @@ struct sg_table *m4u_create_sgtable(unsigned long va, unsigned int size)
 				sg_set_page(sg, page, PAGE_SIZE, 0);
 			}
 		} else {
-			ret = m4u_create_sgtable_user(va_align, table);
+			ret = m4u_create_sgtable_user(va_align, table, writable);
 			if (ret) {
 				M4UMSG(
 					"%s error va=0x%lx, size=%d\n",
@@ -725,9 +746,27 @@ struct sg_table *m4u_create_sgtable(unsigned long va, unsigned int size)
 	return table;
 
 err:
+	/* Release any user pages pinned before a partial import failed. */
+	if (va < PAGE_OFFSET &&
+	    !(va >= VMALLOC_START && va <= VMALLOC_END))
+		m4u_put_sgtable_pages(table);
 	sg_free_table(table);
 	kfree(table);
 	return ERR_PTR(-EFAULT);
+}
+
+struct sg_table *m4u_create_sgtable(unsigned long va, unsigned int size)
+{
+	return m4u_create_sgtable_internal(va, size, false);
+}
+
+struct sg_table *m4u_create_sgtable_ion(unsigned long va, unsigned int size)
+{
+	if (!current->mm || !va || !size ||
+	    !access_ok(VERIFY_WRITE, (void __user *)va, size))
+		return ERR_PTR(-EINVAL);
+	/* PFNMAP callers must keep the original backing allocation alive. */
+	return m4u_create_sgtable_internal(va, size, true);
 }
 
 int m4u_destroy_sgtable(struct sg_table *table)
@@ -880,8 +919,14 @@ err1:
 	m4u_free_buf_info(pMvaInfo);
 
 err:
-	if (va)
+	/* SG_READY is borrowed from ION, which owns the table and pins. */
+	if (va && !(flags & M4U_FLAGS_SG_READY) &&
+	    !IS_ERR_OR_NULL(sg_table)) {
+		if (va < PAGE_OFFSET &&
+		    !(va >= VMALLOC_START && va <= VMALLOC_END))
+			m4u_put_sgtable_pages(sg_table);
 		m4u_destroy_sgtable(sg_table);
+	}
 
 	*pMva = 0;
 
@@ -1020,7 +1065,8 @@ int m4u_dealloc_mva(struct m4u_client_t *client,
 		M4UMSG("m4u_unmap fail\n");
 	}
 
-	if (pMvaInfo->va != 0) {
+	if (pMvaInfo->va != 0 &&
+	    !(pMvaInfo->flags & M4U_FLAGS_SG_READY)) {
 		/* non ion buffer*/
 		if (pMvaInfo->va < PAGE_OFFSET) {  /* from user space */
 			if (!(pMvaInfo->va >= VMALLOC_START &&
@@ -1036,7 +1082,8 @@ int m4u_dealloc_mva(struct m4u_client_t *client,
 		M4UMSG("do_mva_free fail\n");
 	}
 
-	if (pMvaInfo->va) {	/* buffer is allocated by va */
+	if (pMvaInfo->va && !(pMvaInfo->flags & M4U_FLAGS_SG_READY)) {
+		/* Only destroy a table allocated by M4U itself. */
 		m4u_destroy_sgtable(pMvaInfo->sg_table);
 	}
 

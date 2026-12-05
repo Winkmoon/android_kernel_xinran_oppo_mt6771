@@ -71,6 +71,12 @@
 #include "kd_camera_feature.h"/*for IMGSENSOR_SENSOR_IDX*/
 #include "ccu_mva.h"
 #include "ccu_qos.h"
+
+#ifdef CONFIG_MACH_MT6771
+#define CCU_HAL_SENSOR_SLOTS 6
+#else
+#define CCU_HAL_SENSOR_SLOTS IMGSENSOR_SENSOR_IDX_MAX_NUM
+#endif
 /****************************************************************************
  *
  ***************************************************************************/
@@ -816,13 +822,14 @@ static long ccu_ioctl(struct file *flip, unsigned int cmd, unsigned long arg)
 		}
 		break;
 	}
+	/* The MT6771 Android 10 camera HAL has six slots in its ioctl buffers. */
 	case CCU_IOCTL_GET_CURRENT_FPS:
 	{
-		int32_t current_fps_list[IMGSENSOR_SENSOR_IDX_MAX_NUM];
+		int32_t current_fps_list[IMGSENSOR_SENSOR_IDX_MAX_NUM] = {};
 
 		ccu_get_current_fps(current_fps_list);
-		ret = copy_to_user((void *)arg, &current_fps_list,
-			sizeof(int32_t) * IMGSENSOR_SENSOR_IDX_MAX_NUM);
+		ret = copy_to_user((void *)arg, current_fps_list,
+			sizeof(*current_fps_list) * CCU_HAL_SENSOR_SLOTS);
 		break;
 	}
 	case CCU_IOCTL_GET_SENSOR_I2C_SLAVE_ADDR:
@@ -832,8 +839,7 @@ static long ccu_ioctl(struct file *flip, unsigned int cmd, unsigned long arg)
 		LOG_DBG_MUST("CCU_IOCTL_GET_SENSOR_I2C_SLAVE_ADDR\n");
 		ccu_get_sensor_i2c_info(&sensor_info[0]);
 		ret = copy_to_user((void *)arg, &sensor_info,
-			sizeof(struct ccu_i2c_info) *
-			IMGSENSOR_SENSOR_IDX_MAX_NUM);
+			sizeof(*sensor_info) * CCU_HAL_SENSOR_SLOTS);
 		break;
 	}
 	case CCU_IOCTL_GET_SENSOR_NAME:

@@ -22,6 +22,8 @@
 struct stCAM_CAL_LIST_STRUCT g_camCalList[] = {
 	/*Below is commom sensor */
 	#ifdef OPLUS_FEATURE_CAMERA_COMMON
+	{IMX519_SENSOR_ID, 0xA0, Common_read_region},
+	{S5K5E9_SENSOR_ID, 0xA2, Common_read_region},
 	{IMX398_SENSOR_ID, 0xA0, Common_read_region},
 	{GC2375H_SENSOR_ID, 0xA0, Common_read_region},
 	{S5K3P9SP_SENSOR_ID, 0xA8, Common_read_region},

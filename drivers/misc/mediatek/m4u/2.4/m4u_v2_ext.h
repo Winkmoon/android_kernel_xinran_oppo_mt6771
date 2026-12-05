@@ -32,8 +32,8 @@
 #define M4U_FLAGS_SEC_SHAREABLE   (1<<2)  /* the mva will share in SWd */
 /* the allocator will search free mva from user specified.  */
 #define M4U_FLAGS_START_FROM   (1<<3)
-/* ion_alloc have allocated sg_table with m4u_create_sgtable.
- *For va2mva ion case
+/* ION supplies a ready sg_table for VA-to-MVA mapping.
+ * The caller retains ownership of the table and any pinned pages.
  */
 #define M4U_FLAGS_SG_READY   (1<<4)
 
@@ -104,6 +104,7 @@ struct port_mva_info_t {
 };
 
 struct sg_table *m4u_create_sgtable(unsigned long va, unsigned int size);
+struct sg_table *m4u_create_sgtable_ion(unsigned long va, unsigned int size);
 
 int m4u_alloc_mva_sg(struct port_mva_info_t *port_info,
 		struct sg_table *sg_table);

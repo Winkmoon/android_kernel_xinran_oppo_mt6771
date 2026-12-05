@@ -545,11 +545,19 @@ static long ion_sys_cache_sync(struct ion_client *client,
 #ifdef CONFIG_ARM64
 				sync_va = (unsigned long)
 					  ion_map_kernel(client, kernel_handle);
+				if (!sync_va || IS_ERR_VALUE(sync_va)) {
+					ret = sync_va ? (long)sync_va : -ENOMEM;
+					goto err;
+				}
 				ion_need_unmap_flag = 1;
 #else
 				if (sync_size <= SZ_4M) {
 					sync_va = (unsigned long)
 					ion_map_kernel(client, kernel_handle);
+					if (!sync_va || IS_ERR_VALUE(sync_va)) {
+						ret = sync_va ? (long)sync_va : -ENOMEM;
+						goto err;
+					}
 					ion_need_unmap_flag = 1;
 				} else {
 					ret =
@@ -569,6 +577,11 @@ static long ion_sys_cache_sync(struct ion_client *client,
 	case ION_CACHE_CLEAN_BY_RANGE_USE_PA:
 	case ION_CACHE_INVALID_BY_RANGE_USE_PA:
 	case ION_CACHE_FLUSH_BY_RANGE_USE_PA:
+		/* MAP_MVA can contain PFN-only entries, not vmap-able pages. */
+		if (buffer->heap->id == ION_HEAP_TYPE_MULTIMEDIA_MAP_MVA) {
+			ret = -EOPNOTSUPP;
+			goto err;
+		}
 		sync_va = param->iova;
 		table = buffer->sg_table;
 #if defined(CONFIG_MTK_IOMMU_PGTABLE_EXT) && \
@@ -627,6 +640,8 @@ out:
 	return ret;
 
 err:
+	if (ion_need_unmap_flag)
+		ion_unmap_kernel(client, kernel_handle);
 	IONMSG("%s sync err:%d|k%d|hdl:%d-%p|addr:0x%lx|iova:0x%llx|sz:%d|clt:%s\n"
 	       , __func__, sync_type, from_kernel,
 	       param->handle, param->kernel_handle,
@@ -1093,6 +1108,13 @@ static struct ion_platform_heap ion_drv_platform_heaps[] = {
 	 .align = 0,
 	 .priv = NULL,
 	 },
+#if defined(CONFIG_MACH_MT6771) && defined(CONFIG_MTK_M4U)
+	{
+	 .type = (unsigned int)ION_HEAP_TYPE_MULTIMEDIA,
+	 .id = ION_HEAP_TYPE_MULTIMEDIA_MAP_MVA,
+	 .name = "ion_mm_heap_map_mva",
+	 },
+#endif
 	{
 	 .type = (unsigned int)ION_HEAP_TYPE_MULTIMEDIA_SEC,
 	 .id = ION_HEAP_TYPE_MULTIMEDIA_SEC,

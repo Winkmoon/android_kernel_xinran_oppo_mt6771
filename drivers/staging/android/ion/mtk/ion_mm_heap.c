@@ -401,6 +401,19 @@ static int ion_mm_heap_allocate(struct ion_heap *heap,
 		return -ENOMEM;
 	}
 
+#if defined(CONFIG_MACH_MT6771) && defined(CONFIG_MTK_M4U)
+	if (heap->id == ION_HEAP_TYPE_MULTIMEDIA_MAP_MVA) {
+		/* The legacy ABI carries a userspace VA in the align field. */
+		if (!current->mm || !align || size > UINT_MAX - PAGE_SIZE ||
+		    !access_ok(VERIFY_WRITE, (void __user *)align, size))
+			return -EINVAL;
+		table = m4u_create_sgtable_ion(align, (unsigned int)size);
+		if (IS_ERR(table))
+			return PTR_ERR(table);
+		user_va = align;
+		goto init_buffer_info;
+	}
+#endif
 	start = sched_clock();
 
 #ifdef CONFIG_OPLUS_ION_BOOSTPOOL
@@ -508,6 +521,9 @@ static int ion_mm_heap_allocate(struct ion_heap *heap,
 		kfree(info);
 	}
 
+#if defined(CONFIG_MACH_MT6771) && defined(CONFIG_MTK_M4U)
+init_buffer_info:
+#endif
 	/* create MM buffer info for it */
 	buffer_info = kzalloc(sizeof(*buffer_info), GFP_KERNEL);
 	if (IS_ERR_OR_NULL(buffer_info)) {
@@ -559,6 +575,12 @@ static int ion_mm_heap_allocate(struct ion_heap *heap,
 	return 0;
 
 err1:
+	if (user_va) {
+		for_each_sg(table->sgl, sg, table->nents, i) {
+			if (sg_page(sg))
+				put_page(sg_page(sg));
+		}
+	}
 	sg_free_table(table);
 	kfree(table);
 	IONMSG("error: alloc for sg_table fail\n");
@@ -701,6 +723,45 @@ void ion_mm_heap_free(struct ion_buffer *buffer)
 	LIST_HEAD(pages);
 	int i;
 
+#if defined(CONFIG_MACH_MT6771) && defined(CONFIG_MTK_M4U)
+	if (heap->id == ION_HEAP_TYPE_MULTIMEDIA_MAP_MVA) {
+		struct ion_mm_buffer_info *info = buffer->priv_virt;
+		bool failed = false;
+		int domain;
+
+		for (domain = 0; domain < DOMAIN_NUM; domain++) {
+			unsigned long mva = info->MVA[domain];
+			unsigned long fixed = info->FIXED_MVA[domain];
+
+			if (mva && info->destroy_fn)
+				info->destroy_fn(buffer, mva);
+			if (mva && m4u_dealloc_mva_sg(info->port[domain],
+						table, buffer->size, mva))
+				failed = true;
+			if (fixed && m4u_dealloc_mva_sg(info->port[domain],
+						table, buffer->size, fixed))
+				failed = true;
+		}
+		/* Keep pins/table on unmap failure: hardware may still use them. */
+		if (failed) {
+			IONMSG("MAP_MVA unmap failed; retaining imported pages\n");
+			return;
+		}
+		for_each_sg(table->sgl, sg, table->nents, i) {
+			struct page *page = sg_page(sg);
+
+			if (page) {
+				set_page_dirty_lock(page);
+				put_page(page);
+			}
+		}
+		kfree(info);
+		buffer->priv_virt = NULL;
+		sg_free_table(table);
+		kfree(table);
+		return;
+	}
+#endif
 	/* uncached pages come from the page pools, zero them before return */
 	/*for security purposes (other allocations are zerod at alloc time */
 	if (!(buffer->private_flags & ION_PRIV_FLAG_SHRINKER_FREE))
@@ -1034,8 +1095,16 @@ static int ion_mm_heap_phys(struct ion_heap *heap, struct ion_buffer *buffer,
 #endif
 		}
 
+#if defined(CONFIG_MACH_MT6771) && defined(CONFIG_MTK_M4U)
+		if (heap->id == ION_HEAP_TYPE_MULTIMEDIA_MAP_MVA) {
+			port_info.va = (unsigned long)buffer_info->VA;
+			port_info.flags |= M4U_FLAGS_SG_READY;
+		}
+#endif
 #if (defined(CONFIG_MTK_M4U) || defined(CONFIG_MTK_PSEUDO_M4U))
 		ret = m4u_alloc_mva_sg(&port_info, buffer->sg_table);
+		/* The remaining flag tests distinguish normal and fixed MVA. */
+		port_info.flags &= ~M4U_FLAGS_SG_READY;
 #endif
 		if (ret < 0) {
 			IONMSG("[%s]Error: p:%d MVA:0x%x dom:%d ret:%d",
@@ -1055,7 +1124,8 @@ static int ion_mm_heap_phys(struct ion_heap *heap, struct ion_buffer *buffer,
 				       sg_phys(buffer_info->table_orig->sgl));
 #else
 				IONMSG("OUT OF RANGE(%d) pa=0x%lx\n",
-				       ret, sg_phys(buffer->sg_table->sgl));
+				       ret, (unsigned long)
+				       sg_dma_address(buffer->sg_table->sgl));
 #endif
 				ion_buffer_dump(buffer, NULL);
 				ret = -EDOM;
@@ -1216,6 +1286,14 @@ static int ion_mm_heap_dma_buf_config(
 	       __func__, buffer, port_id);
 	return 0;
 }
+#endif
+
+#if defined(CONFIG_MACH_MT6771) && defined(CONFIG_MTK_M4U)
+static struct ion_heap_ops ion_mm_map_mva_ops = {
+	.allocate = ion_mm_heap_allocate,
+	.free = ion_mm_heap_free,
+	.phys = ion_mm_heap_phys,
+};
 #endif
 
 static struct ion_heap_ops ion_mm_heap_ops = {
@@ -1900,6 +1978,14 @@ struct ion_heap *ion_mm_heap_create(struct ion_platform_heap *unused)
 	heap->heap.ops = &ion_mm_heap_ops;
 	heap->heap.type = (unsigned int)ION_HEAP_TYPE_MULTIMEDIA;
 	heap->heap.flags = ION_HEAP_FLAG_DEFER_FREE;
+#if defined(CONFIG_MACH_MT6771) && defined(CONFIG_MTK_M4U)
+	if (unused->id == ION_HEAP_TYPE_MULTIMEDIA_MAP_MVA) {
+		heap->heap.ops = &ion_mm_map_mva_ops;
+		/* Imported memory is not owned by the page pools. */
+		heap->heap.flags = 0;
+		return &heap->heap;
+	}
+#endif
 	heap->pools =
 	    kcalloc(num_orders, sizeof(struct ion_page_pool *), GFP_KERNEL);
 	if (!heap->pools)
@@ -1988,6 +2074,10 @@ void ion_mm_heap_destroy(struct ion_heap *heap)
 	*sys_heap = container_of(heap, struct ion_system_heap, heap);
 	int i;
 
+	if (heap->id == ION_HEAP_TYPE_MULTIMEDIA_MAP_MVA) {
+		kfree(sys_heap);
+		return;
+	}
 	for (i = 0; i < num_orders; i++)
 		ion_page_pool_destroy(sys_heap->pools[i]);
 	kfree(sys_heap->pools);

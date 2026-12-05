@@ -3126,12 +3126,23 @@ static dev_t OWEDevNo;
 static struct cdev *pOWECharDrv;
 static struct class *pOWEClass;
 
+static int OWE_mmap(struct file *file, struct vm_area_struct *vma)
+{
+	if (vma->vm_pgoff != (OWE_BASE_HW >> PAGE_SHIFT) ||
+	    vma->vm_end - vma->vm_start != OWE_REG_RANGE)
+		return -EINVAL;
+
+	vma->vm_page_prot = pgprot_noncached(vma->vm_page_prot);
+	return remap_pfn_range(vma, vma->vm_start, vma->vm_pgoff,
+			       OWE_REG_RANGE, vma->vm_page_prot);
+}
+
 static const struct file_operations OWEFileOper = {
 	.owner = THIS_MODULE,
 	.open = OWE_open,
 	.release = OWE_release,
 	/* .flush   = mt_OWE_flush, */
-	/* .mmap = OWE_mmap, */
+	.mmap = OWE_mmap,
 	.unlocked_ioctl = OWE_ioctl,
 #ifdef CONFIG_COMPAT
 	.compat_ioctl = OWE_ioctl_compat,
