@@ -1,20 +1,59 @@
 name: 生产构建
 env:
   TZ: Asia/Shanghai
-  ANDROID_VERSION: 'android11'
   KERNEL_VERSION: '4.14'
   KERNEL_NAME: 'ran'
 on:
   workflow_dispatch:
     inputs:
+      branch:
+        description: '源码目标分支名（如 android11 或 android10，不含 refs/heads/）'
+        required: true
+        type: string
+        default: android11
       kernel_suffix:
         description: '内核后缀(留空默认,开头别加连字符)'
         required: false
         type: string
+defaults:
+  run:
+    shell: bash
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      artifact_name: ${{ steps.source.outputs.artifact_name }}
     steps:
+      - name: 校验并解析目标源码分支
+        id: target
+        env:
+          REQUESTED_BRANCH: ${{ inputs.branch }}
+        run: |
+          set -euo pipefail
+          branch="$REQUESTED_BRANCH"
+          if [[ -z "$branch" || "$branch" == -* || "$branch" == refs/* ]]; then
+            echo '::error::请输入短分支名，例如 android10；不接受空值、选项或 refs/ 前缀'
+            exit 1
+          fi
+          # Validate the complete ref, without --branch shorthand expansion.
+          git check-ref-format "refs/heads/$branch" || {
+            echo '::error::目标分支不是有效的 refs/heads 分支名'
+            exit 1
+          }
+          # --refs excludes peeled tags; the exact refs/heads name excludes tags/SHA inputs.
+          remote_ref="$(git ls-remote --exit-code --refs \
+            "https://github.com/${GITHUB_REPOSITORY}.git" "refs/heads/$branch")" || {
+            echo '::error::无法找到目标 refs/heads 分支，或远端访问失败'
+            exit 1
+          }
+          IFS=$'\t' read -r sha resolved_ref <<< "$remote_ref"
+          if [[ "$resolved_ref" != "refs/heads/$branch" || ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo '::error::远端未返回唯一匹配的分支提交'
+            exit 1
+          fi
+          # Git ref validation rejects newlines/control characters before writing outputs.
+          printf 'branch=%s\nsha=%s\n' "$branch" "$sha" >> "$GITHUB_OUTPUT"
+
       - name: 最大化建筑空间
         uses: easimon/maximize-build-space@master
         with:
@@ -25,7 +64,7 @@ jobs:
           remove-android: 'true'
           remove-haskell: 'true'
           remove-codeql: 'true'
-      
+
       - name: 缓存 LLVM 工具链
         id: cache-llvm
         uses: actions/cache@v4
@@ -66,20 +105,60 @@ jobs:
           else
             echo "命中 LLVM 缓存，跳过下载"
           fi
-          echo "CLANG_PATH=$(pwd)/clang" >> $GITHUB_ENV
-          echo "PATH=$(pwd)/clang/bin:$PATH" >> $GITHUB_ENV
+          echo "CLANG_PATH=$(pwd)/clang" >> "$GITHUB_ENV"
+          echo "PATH=$(pwd)/clang/bin:$PATH" >> "$GITHUB_ENV"
+
+      - name: Checkout 目标分支的已解析提交
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.target.outputs.sha }}
+          path: kernel_workspace/common
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: 核验并记录实际源码信息
+        id: source
+        env:
+          SOURCE_BRANCH: ${{ steps.target.outputs.branch }}
+          EXPECTED_SHA: ${{ steps.target.outputs.sha }}
+        run: |
+          set -euo pipefail
+          cd kernel_workspace/common
+          sha="$(git rev-parse HEAD)"
+          if [[ "$sha" != "$EXPECTED_SHA" ]]; then
+            echo '::error::Checkout 的实际源码 SHA 与解析结果不一致'
+            exit 1
+          fi
+          branch_key="$(printf '%s' "$SOURCE_BRANCH" | sha256sum | cut -d ' ' -f 1)"
+          branch_slug="$(printf '%s' "$SOURCE_BRANCH" | LC_ALL=C tr -c 'A-Za-z0-9._-' '_' | cut -c 1-48)"
+          source_id="${branch_slug}-${branch_key:0:12}-${sha:0:12}"
+          {
+            printf 'branch=%s\nsha=%s\nbranch_key=%s\n' "$SOURCE_BRANCH" "$sha" "$branch_key"
+            printf 'artifact_name=Kernel_ZIP_Artifacts-%s\n' "$source_id"
+            printf 'zip_name=AnyKernel3_oppo6771-xinran-%s.zip\n' "$source_id"
+          } >> "$GITHUB_OUTPUT"
+          # Escape metadata for the summary, including unusual but valid Git branch names.
+          python3 - <<'PY'
+          import html, json, os
+          metadata = {
+              "source_repository": os.environ["GITHUB_REPOSITORY"],
+              "source_branch": os.environ["SOURCE_BRANCH"],
+              "source_ref": "refs/heads/" + os.environ["SOURCE_BRANCH"],
+              "source_sha": os.environ["EXPECTED_SHA"],
+          }
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
+              report.write("### 实际构建源码\n\n<pre>" + html.escape(json.dumps(metadata, ensure_ascii=False, indent=2)) + "</pre>\n")
+          PY
+
       - name: 初始化源码仓库
         run: |
-          rm -rf kernel_workspace && mkdir kernel_workspace && cd kernel_workspace
-          git clone --depth=1 https://github.com/Winkmoon/android_kernel_xinran_oppo_mt6771 -b android11 common
-          rm common/android/abi_gki_protected_exports_* || true
+          cd kernel_workspace/common
+          rm -f android/abi_gki_protected_exports_*
           # 禁用 Git 信息
-          cd ./common
           touch .scmversion
           # 确保 EXTRAVERSION 为空
           sed -i 's/^EXTRAVERSION =.*/EXTRAVERSION =/' Makefile
-          cd ../
-      
+
       - name: 集成rksu
         id: ksu_version
         run: |
@@ -89,39 +168,43 @@ jobs:
           echo "CONFIG_KSU_TOOLKIT_SUPPORT=y" >> ./arch/arm64/configs/oppo6771_defconfig
           # echo "CONFIG_KSU_MULTI_MANAGER_SUPPORT=y" >> ./arch/arm64/configs/oppo6771_defconfig
 
-      
       - name: 添加制作名称
+        env:
+          KERNEL_SUFFIX: ${{ inputs.kernel_suffix }}
         run: |
           cd kernel_workspace/common
-          suffix="${{ inputs.kernel_suffix }}"
-          if [ -n "$suffix" ]; then
-            # The defconfig has no CONFIG_LOCALVERSION line at all, so the old
-            # sed never matched anything and the suffix was silently dropped.
-            # Append the setting instead; CONFIG_LOCALVERSION_AUTO is already
-            # disabled in the defconfig, so no git describe suffix is added.
-            sed -i '/^CONFIG_LOCALVERSION=/d' ./arch/arm64/configs/oppo6771_defconfig
-            echo "CONFIG_LOCALVERSION=\"-$suffix\"" >> ./arch/arm64/configs/oppo6771_defconfig
-            echo "内核后缀: -$suffix"
-            grep -n 'CONFIG_LOCALVERSION' ./arch/arm64/configs/oppo6771_defconfig
-          else
-            echo "未设置内核后缀，使用默认版本号"
-          fi
-      
+          # Keep user input out of the shell program and reject Kconfig/Make metacharacters.
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          suffix = os.environ["KERNEL_SUFFIX"]
+          if any(c.isspace() or ord(c) < 32 or ord(c) == 127 or c in "\\\"'`$;|&<>(){}" for c in suffix):
+              raise SystemExit("内核后缀不能包含空白、控制字符或 Kconfig/Make/shell 元字符")
+          if suffix:
+              config = Path("arch/arm64/configs/oppo6771_defconfig")
+              lines = [line for line in config.read_text(encoding="utf-8").splitlines() if not line.startswith("CONFIG_LOCALVERSION=")]
+              lines.append('CONFIG_LOCALVERSION="-' + suffix + '"')
+              config.write_text("\n".join(lines) + "\n", encoding="utf-8")
+              print("内核后缀: -" + suffix)
+          else:
+              print("未设置内核后缀，使用默认版本号")
+          PY
+
       - name: 缓存 ccache 编译产物
         uses: actions/cache@v4
         with:
           path: ~/.ccache
-          key: ccache-${{ runner.os }}-${{ github.sha }}
+          key: ccache-v2-${{ runner.os }}-llvm23.1.5-${{ steps.source.outputs.branch_key }}-${{ steps.source.outputs.sha }}
           restore-keys: |
-            ccache-${{ runner.os }}-
+            ccache-v2-${{ runner.os }}-llvm23.1.5-${{ steps.source.outputs.branch_key }}-
 
       - name: 缓存编译输出目录 out/
         uses: actions/cache@v4
         with:
           path: kernel_workspace/common/out
-          key: out-${{ github.sha }}
+          key: out-v2-${{ runner.os }}-llvm23.1.5-${{ steps.source.outputs.branch_key }}-${{ steps.source.outputs.sha }}
           restore-keys: |
-            out-
+            out-v2-${{ runner.os }}-llvm23.1.5-${{ steps.source.outputs.branch_key }}-
 
       - name: 清掉缓存带进来的旧成品（保留 .o 目标文件）
         run: |
@@ -156,11 +239,15 @@ jobs:
           ls -l out/vmlinux out/arch/arm64/boot/Image
           sha256sum out/arch/arm64/boot/Image
           echo "内核构建成功 ✓"
-      
+
       - name: 克隆 AnyKernel3 并打包
+        env:
+          SOURCE_BRANCH: ${{ steps.source.outputs.branch }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          ZIP_NAME: ${{ steps.source.outputs.zip_name }}
+          KERNEL_SUFFIX: ${{ inputs.kernel_suffix }}
         run: |
-          cd kernel_workspace
-          cd common
+          cd kernel_workspace/common
           git clone https://github.com/Winkmoon/AnyKernel3 --depth=1
           rm -rf ./AnyKernel3/.git
           cd AnyKernel3
@@ -168,13 +255,32 @@ jobs:
           cp ../out/arch/arm64/boot/Image ./Image
           ls -l ./Image
           sha256sum ./Image
-          zip -r ../AnyKernel3_oppo6771-xinran.zip ./*
-      
+          python3 - <<'PY'
+          import hashlib, html, json, os
+          from pathlib import Path
+          metadata = {
+              "source_repository": os.environ["GITHUB_REPOSITORY"],
+              "source_branch": os.environ["SOURCE_BRANCH"],
+              "source_ref": "refs/heads/" + os.environ["SOURCE_BRANCH"],
+              "source_sha": os.environ["SOURCE_SHA"],
+              "kernel_suffix": os.environ["KERNEL_SUFFIX"],
+              "defconfig": "oppo6771_defconfig",
+              "image_sha256": hashlib.sha256(Path("Image").read_bytes()).hexdigest(),
+              "run_id": os.environ["GITHUB_RUN_ID"],
+          }
+          text = json.dumps(metadata, ensure_ascii=False, indent=2) + "\n"
+          Path("build-info.json").write_text(text, encoding="utf-8")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
+              report.write("### 构建产物\n\n<pre>" + html.escape(os.environ["ZIP_NAME"]) + "\n" + html.escape(text) + "</pre>\n")
+          PY
+          zip -r "../$ZIP_NAME" ./*
+
       - name: 上传 ZIP 工件
         uses: actions/upload-artifact@v4
         with:
-          name: Kernel_ZIP_Artifacts
-          path: ${{ github.workspace }}/kernel_workspace/common/*.zip
+          name: ${{ steps.source.outputs.artifact_name }}
+          path: ${{ github.workspace }}/kernel_workspace/common/${{ steps.source.outputs.zip_name }}
+          if-no-files-found: error
 
   release:
     needs: build
@@ -183,11 +289,10 @@ jobs:
       contents: write
       packages: write
       actions: read
-      
+
     steps:
       - name: 下载 ZIP 工件
         uses: actions/download-artifact@v4
         with:
-          name: Kernel_ZIP_Artifacts
+          name: ${{ needs.build.outputs.artifact_name }}
           path: ./release_zips
-      
