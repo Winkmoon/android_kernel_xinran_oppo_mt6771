@@ -554,7 +554,6 @@ static int compat_get_ion_sys_cache_sync_param(
 	err |= get_user(va, &data32->va);
 	err |= put_user(compat_ptr(va), &data->va);
 #ifdef CONFIG_MACH_MT6771
-	BUILD_BUG_ON(offsetof(struct compat_ion_sys_data, cache_sync_param) != 4);
 	iova = 0;
 #else
 	err |= get_user(iova, &data32->iova);
@@ -657,6 +656,33 @@ static int compat_get_ion_sys_data(
 	compat_uint_t sys_cmd;
 
 	int err;
+
+#ifdef CONFIG_MACH_MT6771
+	/*
+	 * MT6771's ARM32 SYS union starts at byte 4. Adding a 64-bit iova
+	 * to cache_sync_param shifts every union member to byte 8, making
+	 * GET_PHYS read phy_addr as handle and CACHE_SYNC read va as handle.
+	 * These checks describe only the compat layout; native ion_sys_data
+	 * retains its pointer-sized members and 8-byte union alignment.
+	 */
+	BUILD_BUG_ON(sizeof(struct compat_ion_sys_data) != 52);
+	BUILD_BUG_ON(sizeof(struct compat_ion_sys_cache_sync_param) != 16);
+	BUILD_BUG_ON(sizeof(struct compat_ion_sys_get_phys_param) != 12);
+	BUILD_BUG_ON(offsetof(struct compat_ion_sys_data,
+			      cache_sync_param.handle) != 4);
+	BUILD_BUG_ON(offsetof(struct compat_ion_sys_data,
+			      cache_sync_param.va) != 8);
+	BUILD_BUG_ON(offsetof(struct compat_ion_sys_data,
+			      cache_sync_param.size) != 12);
+	BUILD_BUG_ON(offsetof(struct compat_ion_sys_data,
+			      cache_sync_param.sync_type) != 16);
+	BUILD_BUG_ON(offsetof(struct compat_ion_sys_data,
+			      get_phys_param.handle) != 4);
+	BUILD_BUG_ON(offsetof(struct compat_ion_sys_data,
+			      get_phys_param.phy_addr) != 8);
+	BUILD_BUG_ON(offsetof(struct compat_ion_sys_data,
+			      get_phys_param.len) != 12);
+#endif
 
 	err = get_user(sys_cmd, &data32->sys_cmd);
 	err |= put_user(sys_cmd, &data->sys_cmd);
