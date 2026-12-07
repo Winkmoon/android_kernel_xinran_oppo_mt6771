@@ -3,6 +3,10 @@ env:
   TZ: Asia/Shanghai
   KERNEL_VERSION: '4.14'
   KERNEL_NAME: 'ran'
+  # Immutable revision of the patch branch; update deliberately with new patches.
+  BAKASU_PATCH_REF: '36dd50079a42bd1d1806427df1d57013099c3955'
+  BAKASU_ENABLED: ${{ inputs.integrate_bakasu }}
+  INTEGRATION_VARIANT: ${{ inputs.integrate_bakasu && 'bakasu' || 'plain' }}
 on:
   workflow_dispatch:
     inputs:
@@ -15,6 +19,11 @@ on:
         description: '内核后缀(留空默认,开头别加连字符)'
         required: false
         type: string
+      integrate_bakasu:
+        description: '集成 BakaSU main + SUSFS 4.14 + inline hook'
+        required: false
+        type: boolean
+        default: false
       module_probe:
         description: '构建未签名模块与 ABI 探针（需要 DEV 源码支持）'
         required: false
@@ -136,7 +145,7 @@ jobs:
           fi
           branch_key="$(printf '%s' "$SOURCE_BRANCH" | sha256sum | cut -d ' ' -f 1)"
           branch_slug="$(printf '%s' "$SOURCE_BRANCH" | LC_ALL=C tr -c 'A-Za-z0-9._-' '_' | cut -c 1-48)"
-          source_id="${branch_slug}-${branch_key:0:12}-${sha:0:12}"
+          source_id="${branch_slug}-${branch_key:0:12}-${sha:0:12}-${INTEGRATION_VARIANT}"
           {
             printf 'branch=%s\nsha=%s\nbranch_key=%s\n' "$SOURCE_BRANCH" "$sha" "$branch_key"
             printf 'artifact_name=Kernel_ZIP_Artifacts-%s\n' "$source_id"
@@ -186,21 +195,137 @@ jobs:
               print("未设置内核后缀，使用默认版本号")
           PY
 
+      - name: 获取固定版本的 BakaSU 补丁
+        if: ${{ inputs.integrate_bakasu }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BAKASU_PATCH_REF }}
+          path: kernel_patches
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: BakaSU 1 - 追加 defconfig 配置
+        if: ${{ inputs.integrate_bakasu }}
+        run: |
+          set -euo pipefail
+          cd kernel_workspace/common
+          cat <<'EOF' | tee -a arch/arm64/configs/oppo6771_defconfig > "$RUNNER_TEMP/bakasu.config"
+
+          # KernelSU
+          #
+          CONFIG_KSU=y
+          CONFIG_KSU_TOOLKIT_SUPPORT=y
+          CONFIG_KSU_FULL_NAME_FORMAT="%TAG_NAME%-%COMMIT_SHA%@Xinran"
+          CONFIG_KSU_MULTI_MANAGER_SUPPORT=y
+          CONFIG_KSU_SUSFS=y
+          #
+          # KernelSU - SUSFS
+          #
+          CONFIG_KSU_SUSFS_SUS_PATH=y
+          CONFIG_KSU_SUSFS_SUS_MOUNT=y
+          CONFIG_KSU_SUSFS_SUS_KSTAT=y
+          CONFIG_KSU_SUSFS_SPOOF_UNAME=y
+          CONFIG_KSU_SUSFS_ENABLE_LOG=y
+          CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y
+          CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y
+          CONFIG_KSU_SUSFS_OPEN_REDIRECT=y
+          CONFIG_KSU_SUSFS_SUS_MAP=y
+
+          CONFIG_KALLSYMS=y
+          CONFIG_KALLSYMS_ALL=y
+          EOF
+
+      - name: BakaSU 2 - 执行 main setup
+        if: ${{ inputs.integrate_bakasu }}
+        id: bakasu
+        run: |
+          set -euo pipefail
+          cd kernel_workspace/common
+          curl -fLSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash -s main
+          test "$(git -C KernelSU remote get-url origin)" = 'https://github.com/Baka-SU/BakaSU'
+          test "$(git -C KernelSU branch --show-current)" = main
+          test "$(readlink -f drivers/kernelsu)" = "$(realpath KernelSU/kernel)"
+          test -s drivers/kernelsu/Kconfig
+          sha="$(git -C KernelSU rev-parse HEAD)"
+          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
+          printf 'BakaSU main: %s\n' "$sha" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: BakaSU 3 - 应用 SUSFS 4.14 补丁
+        if: ${{ inputs.integrate_bakasu }}
+        run: |
+          set -euo pipefail
+          cd kernel_workspace/common
+          patch_file="$GITHUB_WORKSPACE/kernel_patches/bakasu/4.14/susfs_patch_to_4.14.patch"
+          git apply --check "$patch_file"
+          git apply "$patch_file"
+          test -s fs/susfs.c
+          test -s include/linux/susfs.h
+          test -s include/linux/susfs_def.h
+
+      - name: BakaSU 4 - 应用 SELinux 符号补丁
+        if: ${{ inputs.integrate_bakasu }}
+        run: |
+          set -euo pipefail
+          cd kernel_workspace/common
+          patch_file="$GITHUB_WORKSPACE/kernel_patches/bakasu/4.14/selinux_static_export.patch"
+          git apply --check "$patch_file"
+          git apply "$patch_file"
+
+      - name: BakaSU 5 - 执行 SUSFS inline hook
+        if: ${{ inputs.integrate_bakasu }}
+        run: |
+          set -euo pipefail
+          cd kernel_workspace/common
+          bash -e "$GITHUB_WORKSPACE/kernel_patches/bakasu/4.14/susfs_inline_hook_patches.sh" 2>&1 | tee "$RUNNER_TEMP/bakasu-inline.log"
+          # The supplied script can report failure while returning success.
+          if grep -E 'patch failed|contains KernelSU' "$RUNNER_TEMP/bakasu-inline.log"; then
+            echo '::error::inline hook 有失败或跳过，请检查源文件，拒绝继续构建'
+            exit 1
+          fi
+          # Keep the supplied script unchanged; correct its two 4.14 call sites.
+          fix="$GITHUB_WORKSPACE/kernel_patches/bakasu/4.14/inline-hook-4.14-fix.patch"
+          git apply --check "$fix"
+          git apply "$fix"
+          python3 - <<'PY'
+          from pathlib import Path
+          # Require actual call sites, not just matching extern declarations.
+          required = {
+              "fs/exec.c": ["!ksu_handle_execveat(&fd", "!ksu_handle_execveat_sucompat(&fd", "ksu_handle_post_execveat_sucompat(&fd"],
+              "fs/open.c": ["ksu_handle_faccessat(&dfd, &fname, &mode, NULL);"],
+              "fs/read_write.c": ["ksu_handle_sys_read(fd, &buf, &count);"],
+              "fs/stat.c": ["ksu_handle_stat(&dfd, &fname, &", "ksu_handle_vfs_fstat(fd, &stat->size);"],
+              "fs/namei.c": ["\nint filename_lookup("],
+              "drivers/input/input.c": ["ksu_handle_input_handle_event(&type, &code, &value);"],
+              "kernel/reboot.c": ["ksu_handle_sys_reboot(magic1, magic2, cmd, &arg);"],
+          }
+          for name, snippets in required.items():
+              text = Path(name).read_text()
+              for snippet in snippets:
+                  if snippet not in text:
+                      raise SystemExit(f"Missing inline hook in {name}: {snippet}")
+          exec_text = Path("fs/exec.c").read_text()
+          start = exec_text.index("static int do_execveat_common(")
+          body = exec_text[start:exec_text.index("\nint do_execve(", start)]
+          call = "ksu_handle_post_execveat_sucompat("
+          if not (body.count(call) == 1 and body.index("/* execve succeeded */") < body.index(call) < body.index("free_bprm(bprm);") < body.index("putname(filename);")):
+              raise SystemExit("Post-exec hook must run once on the success path before filename is freed")
+          PY
+
       - name: 缓存 ccache 编译产物
         uses: actions/cache@v4
         with:
           path: ~/.ccache
-          key: ccache-v2-${{ runner.os }}-llvm23.1.5-${{ steps.source.outputs.branch_key }}-${{ steps.source.outputs.sha }}
+          key: ccache-v3-${{ runner.os }}-llvm23.1.5-${{ env.INTEGRATION_VARIANT }}-${{ env.BAKASU_PATCH_REF }}-${{ steps.bakasu.outputs.sha || 'none' }}-${{ steps.source.outputs.branch_key }}-${{ steps.source.outputs.sha }}
           restore-keys: |
-            ccache-v2-${{ runner.os }}-llvm23.1.5-${{ steps.source.outputs.branch_key }}-
+            ccache-v3-${{ runner.os }}-llvm23.1.5-${{ env.INTEGRATION_VARIANT }}-${{ env.BAKASU_PATCH_REF }}-${{ steps.bakasu.outputs.sha || 'none' }}-${{ steps.source.outputs.branch_key }}-
 
       - name: 缓存编译输出目录 out/
         uses: actions/cache@v4
         with:
           path: kernel_workspace/common/out
-          key: out-v3-${{ runner.os }}-llvm23.1.5-${{ steps.source.outputs.branch_key }}-${{ steps.source.outputs.sha }}
+          key: out-v4-${{ runner.os }}-llvm23.1.5-${{ env.INTEGRATION_VARIANT }}-${{ env.BAKASU_PATCH_REF }}-${{ steps.bakasu.outputs.sha || 'none' }}-${{ steps.source.outputs.branch_key }}-${{ steps.source.outputs.sha }}
           restore-keys: |
-            out-v3-${{ runner.os }}-llvm23.1.5-${{ steps.source.outputs.branch_key }}-
+            out-v4-${{ runner.os }}-llvm23.1.5-${{ env.INTEGRATION_VARIANT }}-${{ env.BAKASU_PATCH_REF }}-${{ steps.bakasu.outputs.sha || 'none' }}-${{ steps.source.outputs.branch_key }}-
 
       - name: 清掉缓存带进来的旧成品（保留 .o 目标文件）
         run: |
@@ -224,6 +349,15 @@ jobs:
           export KBUILD_BUILD_USER=XinRan♡
           export KBUILD_BUILD_HOST=Bai
           make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CC="ccache clang" HOSTCC="ccache clang" LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip O=out KCFLAGS=-Wno-error TARGET_PRODUCT=full_oppo6771 oppo6771_defconfig
+          if [[ "$BAKASU_ENABLED" == true ]]; then
+            while IFS= read -r option; do
+              [[ "$option" != CONFIG_* ]] && continue
+              if ! grep -Fxq "$option" out/.config; then
+                echo "::error::BakaSU 配置未生效: $option"
+                exit 1
+              fi
+            done < "$RUNNER_TEMP/bakasu.config"
+          fi
           ## scripts/config --file out/.config -e LTO_CLANG -d LTO_NONE -e LTO_CLANG_THIN -d LTO_CLANG_FULL -e THINLTO
           make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CC="ccache clang" HOSTCC="ccache clang" LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip O=out KCFLAGS=-Wno-error TARGET_PRODUCT=full_oppo6771 -j32
           for f in out/vmlinux out/arch/arm64/boot/Image; do
@@ -283,6 +417,7 @@ jobs:
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
           ZIP_NAME: ${{ steps.source.outputs.zip_name }}
           KERNEL_SUFFIX: ${{ inputs.kernel_suffix }}
+          BAKASU_SHA: ${{ steps.bakasu.outputs.sha }}
         run: |
           cd kernel_workspace/common
           git clone https://github.com/Winkmoon/AnyKernel3 --depth=1
@@ -302,6 +437,9 @@ jobs:
               "source_sha": os.environ["SOURCE_SHA"],
               "kernel_suffix": os.environ["KERNEL_SUFFIX"],
               "defconfig": "oppo6771_defconfig",
+              "bakasu_enabled": os.environ["BAKASU_ENABLED"] == "true",
+              "bakasu_sha": os.environ["BAKASU_SHA"] or None,
+              "bakasu_patch_sha": os.environ["BAKASU_PATCH_REF"] if os.environ["BAKASU_ENABLED"] == "true" else None,
               "image_sha256": hashlib.sha256(Path("Image").read_bytes()).hexdigest(),
               "run_id": os.environ["GITHUB_RUN_ID"],
           }
