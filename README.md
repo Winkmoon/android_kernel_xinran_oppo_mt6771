@@ -8,7 +8,9 @@ Enable `integrate_bakasu` when dispatching that workflow. The default is false. 
 2. Run the BakaSU `main` setup script in the kernel source root.
 3. Apply `bakasu/4.14/susfs_patch_to_4.14.patch`.
 4. Apply `bakasu/4.14/selinux_static_export.patch`.
-5. Run `bakasu/4.14/susfs_inline_hook_patches.sh` in the kernel source root.
+5. Run `bakasu/4.14/susfs_inline_hook_patches.sh` in the kernel source root, then apply the separate `bakasu/4.14/inline-hook-4.14-fix.patch` before verifying the result.
+
+The supplemental patch corrects two observed mismatches between the supplied hook script, this 4.14 tree, and current BakaSU main: it moves the post-exec hook onto the successful exec path before `filename` is released, and passes the three arguments expected by `ksu_handle_sys_read`. It runs only after the original script and does not modify any of the three supplied files. CI checks patch applicability before applying it. It is a source correction, not evidence of device runtime validation.
 
 The SUSFS patch includes `fs/susfs.c`, `include/linux/susfs.h`, and `include/linux/susfs_def.h` and reports SUSFS v2.4.0. The hook script declares support for SUSFS 2.3.00 onwards. The SELinux patch removes `static` from specified definitions; it does not add `EXPORT_SYMBOL` declarations for arbitrary external modules.
 
