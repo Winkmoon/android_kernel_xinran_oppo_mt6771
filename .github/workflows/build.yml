@@ -15,6 +15,11 @@ on:
         description: '内核后缀(留空默认,开头别加连字符)'
         required: false
         type: string
+      module_probe:
+        description: '构建未签名模块与 ABI 探针（需要 DEV 源码支持）'
+        required: false
+        type: boolean
+        default: false
 defaults:
   run:
     shell: bash
@@ -239,6 +244,47 @@ jobs:
           ls -l out/vmlinux out/arch/arm64/boot/Image
           sha256sum out/arch/arm64/boot/Image
           echo "内核构建成功 ✓"
+
+      - name: 构建并检查未签名模块 ABI 探针
+        if: ${{ inputs.module_probe }}
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          SOURCE_BRANCH: ${{ steps.source.outputs.branch }}
+        run: |
+          set -euo pipefail
+          cd kernel_workspace/common
+          probe=tools/testing/selftests/mt6771-modules
+          test -f "$probe/Makefile"
+          grep -qx '# CONFIG_MODULE_SIG is not set' out/.config
+          grep -qx 'CONFIG_MODVERSIONS=y' out/.config
+          grep -qx '# CONFIG_MODULE_FORCE_LOAD is not set' out/.config
+          mkdir -p out/module-probe out/module-validation
+          cp "$probe/Makefile" "$probe/mt6771_module_probe.c" out/module-probe/
+          make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CC=clang HOSTCC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip O=out KCFLAGS=-Wno-error TARGET_PRODUCT=full_oppo6771 M="$PWD/out/module-probe" -j2 modules
+          python3 "$probe/inspect_module.py" out/module-probe/mt6771_module_probe.ko --symvers out/Module.symvers --require-target-probe --output out/module-validation/probe.json
+          cp out/module-probe/mt6771_module_probe.ko out/Module.symvers out/module-validation/
+          cp out/.config out/module-validation/kernel.config
+          cp "$probe/inspect_module.py" "$probe/README.md" out/module-validation/
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          metadata = {
+              "source_branch": os.environ["SOURCE_BRANCH"],
+              "source_sha": os.environ["SOURCE_SHA"],
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "image_sha256": hashlib.sha256(Path("out/arch/arm64/boot/Image").read_bytes()).hexdigest(),
+              "runtime_tested": False,
+          }
+          Path("out/module-validation/build-info.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+          PY
+
+      - name: 上传模块 ABI 验证资料
+        if: ${{ inputs.module_probe }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Module_Validation-${{ steps.source.outputs.sha }}
+          path: ${{ github.workspace }}/kernel_workspace/common/out/module-validation/
+          if-no-files-found: error
 
       - name: 克隆 AnyKernel3 并打包
         env:
