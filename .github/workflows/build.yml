@@ -164,15 +164,6 @@ jobs:
           # 确保 EXTRAVERSION 为空
           sed -i 's/^EXTRAVERSION =.*/EXTRAVERSION =/' Makefile
 
-      - name: 集成rksu
-        id: ksu_version
-        run: |
-          cd kernel_workspace/common
-          curl -LSs "https://raw.githubusercontent.com/rksuorg/KernelSU/main/kernel/setup.sh" | bash -s main
-          echo "CONFIG_KSU=y" >> ./arch/arm64/configs/oppo6771_defconfig
-          echo "CONFIG_KSU_TOOLKIT_SUPPORT=y" >> ./arch/arm64/configs/oppo6771_defconfig
-          # echo "CONFIG_KSU_MULTI_MANAGER_SUPPORT=y" >> ./arch/arm64/configs/oppo6771_defconfig
-
       - name: 添加制作名称
         env:
           KERNEL_SUFFIX: ${{ inputs.kernel_suffix }}
@@ -207,9 +198,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: kernel_workspace/common/out
-          key: out-v2-${{ runner.os }}-llvm23.1.5-${{ steps.source.outputs.branch_key }}-${{ steps.source.outputs.sha }}
+          key: out-v3-${{ runner.os }}-llvm23.1.5-${{ steps.source.outputs.branch_key }}-${{ steps.source.outputs.sha }}
           restore-keys: |
-            out-v2-${{ runner.os }}-llvm23.1.5-${{ steps.source.outputs.branch_key }}-
+            out-v3-${{ runner.os }}-llvm23.1.5-${{ steps.source.outputs.branch_key }}-
 
       - name: 清掉缓存带进来的旧成品（保留 .o 目标文件）
         run: |
