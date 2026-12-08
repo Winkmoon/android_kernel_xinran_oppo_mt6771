@@ -104,6 +104,14 @@
 
 static int kernel_init(void *);
 
+#ifdef CONFIG_ANDROID
+#ifndef CONFIG_ANDROIDBOOT_XINRAN
+#error "CONFIG_ANDROIDBOOT_XINRAN must be enabled for Android builds"
+#endif
+void __init androidboot_xinran_early(void);
+void __init androidboot_xinran_late(void);
+#endif
+
 extern void init_IRQ(void);
 extern void radix_tree_init(void);
 
@@ -676,6 +684,9 @@ asmlinkage __visible void __init start_kernel(void)
 	 * this. But we do want output early, in case something goes wrong.
 	 */
 	console_init();
+#ifdef CONFIG_ANDROID
+	androidboot_xinran_early();
+#endif
 	if (panic_later)
 		panic("Too many boot %s vars at `%s'", panic_later,
 		      panic_param);
@@ -1153,6 +1164,10 @@ static noinline void __init kernel_init_freeable(void)
 	page_ext_init();
 
 	do_basic_setup();
+
+#ifdef CONFIG_ANDROID
+	androidboot_xinran_late();
+#endif
 
 	#ifdef OPLUS_FEATURE_PHOENIX
 	if(phx_set_boot_stage) {

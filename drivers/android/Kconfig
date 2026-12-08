@@ -8,6 +8,23 @@ config ANDROID
 
 if ANDROID
 
+config ANDROIDBOOT_XINRAN
+	bool "AndroidBoot-Xinran port attribution and boot binding"
+	default y
+	---help---
+	  Bind this Android kernel port to the Android configuration and
+	  keep the original-port attribution visible at boot.
+
+	  When enabled, the kernel prints an AndroidBoot-Xinran banner,
+	  exposes /proc/androidboot_xinran, and verifies the boot hook from
+	  start_kernel() and kernel_init_freeable().  Disabling this option
+	  while CONFIG_ANDROID is enabled breaks the build; removing the
+	  early hook makes the late verification panic.
+
+	  This does not implement a hardware root of trust.  It is an
+	  attribution and casual-tampering deterrent, not a security
+	  boundary.
+
 config ANDROID_BINDER_IPC
 	bool "Android Binder IPC Driver"
 	depends on MMU && !M68K
