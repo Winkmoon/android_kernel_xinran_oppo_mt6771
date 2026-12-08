@@ -672,19 +672,28 @@ config TCP_CONG_CDG
 	  delay gradients." In Networking 2011. Preprint: http://goo.gl/No3vdg
 
 config TCP_CONG_BBR
-	tristate "BBR TCP"
+	tristate "BBR1 TCP"
 	default n
 	---help---
 
-	BBR (Bottleneck Bandwidth and RTT) TCP congestion control aims to
-	maximize network utilization and minimize queues. It builds an explicit
-	model of the the bottleneck delivery rate and path round-trip
-	propagation delay. It tolerates packet loss and delay unrelated to
-	congestion. It can operate over LAN, WAN, cellular, wifi, or cable
-	modem links. It can coexist with flows that use loss-based congestion
-	control, and can operate with shallow buffers, deep buffers,
-	bufferbloat, policers, or AQM schemes that do not provide a delay
-	signal. It requires the fq ("Fair Queue") pacing packet scheduler.
+	BBR1 (Bottleneck Bandwidth and RTT, version 1) TCP congestion
+	control aims to maximize network utilization and minimize queues.
+	It builds an explicit model of the bottleneck delivery rate and
+	path round-trip propagation delay. It requires the fq ("Fair
+	Queue") pacing packet scheduler.
+
+config TCP_CONG_BBR3
+	bool "BBR3 TCP"
+	default n
+	---help---
+
+	BBR3 (Bottleneck Bandwidth and RTT, version 3) is Google's latest
+	model-based TCP congestion control. It maintains explicit
+	long-term upper bounds (bw_hi, inflight_hi) and short-term lower
+	bounds (bw_lo, inflight_lo) on the path, uses loss signals
+	explicitly, and is designed for bounded coexistence with
+	Reno/CUBIC. It requires pacing, preferably via the fq packet
+	scheduler.
 
 choice
 	prompt "Default TCP congestion control"
@@ -721,7 +730,10 @@ choice
 		bool "CDG" if TCP_CONG_CDG=y
 
 	config DEFAULT_BBR
-		bool "BBR" if TCP_CONG_BBR=y
+		bool "BBR1" if TCP_CONG_BBR=y
+
+	config DEFAULT_BBR3
+		bool "BBR3" if TCP_CONG_BBR3=y
 
 	config DEFAULT_RENO
 		bool "Reno"
@@ -746,7 +758,8 @@ config DEFAULT_TCP_CONG
 	default "reno" if DEFAULT_RENO
 	default "dctcp" if DEFAULT_DCTCP
 	default "cdg" if DEFAULT_CDG
-	default "bbr" if DEFAULT_BBR
+	default "bbr3" if DEFAULT_BBR3
+	default "bbr1" if DEFAULT_BBR
 	default "cubic"
 
 config TCP_MD5SIG
