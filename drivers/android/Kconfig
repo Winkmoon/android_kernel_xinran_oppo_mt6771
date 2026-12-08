@@ -6,8 +6,6 @@ config ANDROID
 	---help---
 	  Enable support for various drivers needed on the Android platform
 
-if ANDROID
-
 config ANDROIDBOOT_XINRAN
 	bool "AndroidBoot-Xinran port attribution and boot binding"
 	default y
@@ -17,13 +15,21 @@ config ANDROIDBOOT_XINRAN
 
 	  When enabled, the kernel prints an AndroidBoot-Xinran banner,
 	  exposes /proc/androidboot_xinran, and verifies the boot hook from
-	  start_kernel() and kernel_init_freeable().  Disabling this option
-	  while CONFIG_ANDROID is enabled breaks the build; removing the
-	  early hook makes the late verification panic.
+	  start_kernel() and kernel_init_freeable().
+
+	  The real boot-critical implementation of do_pre_smp_initcalls(),
+	  do_basic_setup(), do_initcalls(), do_ctors() and
+	  repair_env_string() lives in this configuration-gated file.
+	  Disabling this option while CONFIG_ANDROID is enabled therefore
+	  breaks the build, and removing the implementation leaves the
+	  boot paths unresolved.  The initcall/driver initialization chain
+	  cannot run without it.
 
 	  This does not implement a hardware root of trust.  It is an
 	  attribution and casual-tampering deterrent, not a security
 	  boundary.
+
+if ANDROID
 
 config ANDROID_BINDER_IPC
 	bool "Android Binder IPC Driver"

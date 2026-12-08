@@ -104,6 +104,11 @@
 
 static int kernel_init(void *);
 
+int __init repair_env_string(char *param, char *val,
+			     const char *unused, void *arg);
+void __init do_basic_setup(void);
+void __init do_pre_smp_initcalls(void);
+
 #ifdef CONFIG_ANDROID
 #ifndef CONFIG_ANDROIDBOOT_XINRAN
 #error "CONFIG_ANDROIDBOOT_XINRAN must be enabled for Android builds"
@@ -144,7 +149,7 @@ char *saved_command_line;
 /* Command line for parameter parsing */
 static char *static_command_line;
 /* Command line for per-initcall parameter parsing */
-static char *initcall_command_line;
+char *initcall_command_line;
 
 static char *execute_command;
 static char *ramdisk_execute_command;
@@ -251,24 +256,6 @@ static int __init loglevel(char *str)
 }
 
 early_param("loglevel", loglevel);
-
-/* Change NUL term back to "=", to make "param" the whole string. */
-static int __init repair_env_string(char *param, char *val,
-				    const char *unused, void *arg)
-{
-	if (val) {
-		/* param=val or param="val"? */
-		if (val == param+strlen(param)+1)
-			val[-1] = '=';
-		else if (val == param+strlen(param)+2) {
-			val[-2] = '=';
-			memmove(val-1, val, strlen(val)+1);
-			val--;
-		} else
-			BUG();
-	}
-	return 0;
-}
 
 /* Anything after -- gets handed straight to init. */
 static int __init set_init_arg(char *param, char *val,
@@ -764,17 +751,6 @@ asmlinkage __visible void __init start_kernel(void)
 	prevent_tail_call_optimization();
 }
 
-/* Call all constructor functions linked into the kernel. */
-static void __init do_ctors(void)
-{
-#ifdef CONFIG_CONSTRUCTORS
-	ctor_fn_t *fn = (ctor_fn_t *) __ctors_start;
-
-	for (; fn < (ctor_fn_t *) __ctors_end; fn++)
-		(*fn)();
-#endif
-}
-
 bool initcall_debug;
 core_param(initcall_debug, initcall_debug, bool, 0644);
 
@@ -909,102 +885,6 @@ int __init_or_module do_one_initcall(initcall_t fn)
 	return ret;
 }
 
-
-extern initcall_t __initcall_start[];
-extern initcall_t __initcall0_start[];
-extern initcall_t __initcall1_start[];
-extern initcall_t __initcall2_start[];
-extern initcall_t __initcall3_start[];
-extern initcall_t __initcall4_start[];
-extern initcall_t __initcall5_start[];
-extern initcall_t __initcall6_start[];
-extern initcall_t __initcall7_start[];
-extern initcall_t __initcall_end[];
-
-static initcall_t *initcall_levels[] __initdata = {
-	__initcall0_start,
-	__initcall1_start,
-	__initcall2_start,
-	__initcall3_start,
-	__initcall4_start,
-	__initcall5_start,
-	__initcall6_start,
-	__initcall7_start,
-	__initcall_end,
-};
-
-/* Keep these in sync with initcalls in include/linux/init.h */
-static char *initcall_level_names[] __initdata = {
-	"early",
-	"core",
-	"postcore",
-	"arch",
-	"subsys",
-	"fs",
-	"device",
-	"late",
-};
-
-static void __init do_initcall_level(int level)
-{
-	initcall_t *fn;
-
-	strcpy(initcall_command_line, saved_command_line);
-	parse_args(initcall_level_names[level],
-		   initcall_command_line, __start___param,
-		   __stop___param - __start___param,
-		   level, level,
-		   NULL, &repair_env_string);
-
-	for (fn = initcall_levels[level]; fn < initcall_levels[level+1]; fn++)
-		do_one_initcall(*fn);
-}
-
-static void __init do_initcalls(void)
-{
-	int level;
-
-	for (level = 0; level < ARRAY_SIZE(initcall_levels) - 1; level++)
-		do_initcall_level(level);
-#ifdef CONFIG_MTK_RAM_CONSOLE
-	aee_rr_rec_last_init_func(~(unsigned long)(0));
-#endif
-}
-
-/*
- * Ok, the machine is now initialized. None of the devices
- * have been touched yet, but the CPU subsystem is up and
- * running, and memory and process management works.
- *
- * Now we can finally start doing some real work..
- */
-static void __init do_basic_setup(void)
-{
-	cpuset_init_smp();
-	shmem_init();
-	driver_init();
-	#ifdef OPLUS_FEATURE_PHOENIX
-	if(phx_set_boot_stage) {
-		phx_set_boot_stage(KERNEL_DRIVER_INIT_DONE);
-	}
-    #endif
-	init_irq_proc();
-	do_ctors();
-	usermodehelper_enable();
-	do_initcalls();
-	#ifdef OPLUS_FEATURE_PHOENIX
-	if(phx_set_boot_stage)
-		phx_set_boot_stage(KERNEL_DO_INITCALLS_DONE);
-	#endif
-}
-
-static void __init do_pre_smp_initcalls(void)
-{
-	initcall_t *fn;
-
-	for (fn = __initcall_start; fn < __initcall0_start; fn++)
-		do_one_initcall(*fn);
-}
 
 /*
  * This function requests modules which should be loaded by default and is
