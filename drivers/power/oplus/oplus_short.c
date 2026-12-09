@@ -879,7 +879,7 @@ void oplus_chg_short_c_battery_check(struct oplus_chg_chip *chip)
 
 	/* check algorithm parameters */
 	if (oplus_is_algorithm_parameters_valid(chip) == false) {
-		chg_err("invalid parameters\n");
+		short_debug("invalid parameters\n");
 		goto cv_reset;
 	}
 
