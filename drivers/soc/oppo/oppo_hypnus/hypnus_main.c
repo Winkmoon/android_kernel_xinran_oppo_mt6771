@@ -492,7 +492,7 @@ static void __exit hypnus_exit(void)
 }
 
 
-//module_init(hypnus_init);
+module_init(hypnus_init);
 module_exit(hypnus_exit);
 
 MODULE_DESCRIPTION("Hypnus system controller");
