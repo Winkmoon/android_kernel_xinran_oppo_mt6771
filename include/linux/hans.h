@@ -24,7 +24,16 @@
 #define HANS_ERROR               (-1)
 #define MIN_USERAPP_UID (10000)
 #define HANS_SYSTEM_UID (1000)
-#define INTERFACETOKEN_BUFF_SIZE (140)
+/*
+ * PACT00 userspace ABI: the stock /system/bin/hans builds a netlink message
+ * of exactly 140 bytes:
+ *   nlmsghdr (16) + 8 * int (32) + rpc_name (92) = 140
+ * Keep this in sync with the device daemon, otherwise hans_handler() rejects
+ * the LOOP_BACK handshake on the length check and hans_deamon_port stays -1,
+ * which makes system_server die with a SecurityException from
+ * ColorHansManager$HansNativeService.
+ */
+#define INTERFACETOKEN_BUFF_SIZE (92)
 #define PARCEL_OFFSET (16) /*sync with the writeInterfaceToken*/
 #define CPUCTL_VERSION (2)
 
