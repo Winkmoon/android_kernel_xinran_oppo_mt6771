@@ -2733,6 +2733,21 @@ static inline int __security_genfs_sid(struct selinux_state *state,
 	if (!genfs || cmp)
 		goto out;
 
+	/*
+	 * OPPO R15 workaround: the stock hypnusd daemon reads the battery and
+	 * charger sysfs nodes under /sys/class/power_supply directly, but its
+	 * SELinux domain is only granted the generic sysfs label rather than
+	 * the policy's sysfs_battery_supply label. Remap this subtree to the
+	 * root genfs context so hypnusd can traverse it. This is intentionally
+	 * not upstream-correct and is kept local to this product kernel.
+	 */
+	if (!strcmp(fstype, "sysfs") &&
+	    !strncmp(path, "/class/power_supply",
+		     sizeof("/class/power_supply") - 1) &&
+	    (path[sizeof("/class/power_supply") - 1] == '\0' ||
+	     path[sizeof("/class/power_supply") - 1] == '/'))
+		path = "/";
+
 	for (c = genfs->head; c; c = c->next) {
 		len = strlen(c->u.name);
 		if ((!c->v.sclass || sclass == c->v.sclass) &&
