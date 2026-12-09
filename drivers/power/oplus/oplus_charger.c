@@ -880,11 +880,9 @@ int oplus_battery_get_property(struct power_supply *psy,
 		case POWER_SUPPLY_PROP_BATTERY_NOTIFY_CODE:
 			val->intval = chip->notify_code;
 			break;
-#ifdef CONFIG_OPLUS_SMART_CHARGER_SUPPORT
 		case POWER_SUPPLY_PROP_COOL_DOWN:
 			val->intval = chip->cool_down;
 			break;
-#endif
 		case POWER_SUPPLY_PROP_ADAPTER_FW_UPDATE:
 			val->intval = oplus_vooc_get_adapter_update_status();
 			break;
@@ -972,7 +970,7 @@ int oplus_battery_get_property(struct power_supply *psy,
 			break;
 #endif
 		default:
-			pr_err("get prop %d is not supported in batt\n", psp);
+			pr_err_ratelimited("get prop %d is not supported in batt\n", psp);
 			ret = -EINVAL;
 			break;
 	}
