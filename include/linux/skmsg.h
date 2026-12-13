@@ -13,6 +13,10 @@
 #include <net/tcp.h>
 #include <net/strparser.h>
 
+int tcp_bpf_recvmsg(struct sock *sk, struct msghdr *msg,
+			size_t len, int nonblock, int flags, int *addr_len);
+
+
 #define MAX_MSG_FRAGS			MAX_SKB_FRAGS
 #define NR_MSG_FRAG_IDS			(MAX_MSG_FRAGS + 1)
 
