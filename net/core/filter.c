@@ -63,6 +63,7 @@
 #include <net/udp.h>
 #include <linux/bpf_trace.h>
 #include <net/xdp_sock.h>
+
 #include <linux/inetdevice.h>
 #include <net/inet_hashtables.h>
 #include <net/inet6_hashtables.h>
@@ -2303,6 +2304,22 @@ static int __bpf_redirect_neigh_v6(struct sk_buff *skb, struct net_device *dev,
 #endif /* CONFIG_IPV6 */
 
 #if IS_ENABLED(CONFIG_INET)
+/* 4.14 rtable only carries an IPv4 gateway, so keep a local variant. */
+static struct neighbour *ip_neigh_for_gw_local(struct rtable *rt,
+					       struct sk_buff *skb,
+					       bool *is_v6gw)
+{
+	struct net_device *dev = rt->dst.dev;
+	struct neighbour *neigh;
+
+	if (rt->rt_gateway)
+		neigh = ip_neigh_gw4(dev, rt->rt_gateway);
+	else
+		neigh = ip_neigh_gw4(dev, ((struct iphdr *)skb_network_header(skb))->daddr);
+	*is_v6gw = false;
+	return neigh;
+}
+
 static int bpf_out_neigh_v4(struct net *net, struct sk_buff *skb,
 			    struct net_device *dev, struct bpf_nh_params *nh)
 {
@@ -2337,7 +2354,7 @@ static int bpf_out_neigh_v4(struct net *net, struct sk_buff *skb,
 		struct dst_entry *dst = skb_dst(skb);
 		struct rtable *rt = container_of(dst, struct rtable, dst);
 
-		neigh = ip_neigh_for_gw(rt, skb, &is_v6gw);
+		neigh = ip_neigh_for_gw_local(rt, skb, &is_v6gw);
 	} else if (nh->nh_family == AF_INET6) {
 		neigh = ip_neigh_gw6(dev, &nh->ipv6_nh);
 		is_v6gw = true;
@@ -5366,6 +5383,7 @@ static int bpf_fib_set_fwd_params(struct bpf_fib_lookup *params,
 #endif
 
 #if IS_ENABLED(CONFIG_INET)
+
 static int bpf_ipv4_fib_lookup(struct net *net, struct bpf_fib_lookup *params,
 			       u32 flags, bool check_mtu)
 {
@@ -6525,7 +6543,6 @@ BPF_CALL_1(bpf_skb_ecn_set_ce, struct sk_buff *, skb)
 	return INET_ECN_set_ce(skb);
 }
 
-#ifdef CONFIG_XDP_SOCKETS
 bool bpf_xdp_sock_is_valid_access(int off, int size, enum bpf_access_type type,
 				  struct bpf_insn_access_aux *info)
 {
@@ -6565,7 +6582,6 @@ u32 bpf_xdp_sock_convert_ctx_access(enum bpf_access_type type,
 
 	return insn - insn_buf;
 }
-#endif /* CONFIG_XDP_SOCKETS */
 
 static const struct bpf_func_proto bpf_skb_ecn_set_ce_proto = {
 	.func           = bpf_skb_ecn_set_ce,

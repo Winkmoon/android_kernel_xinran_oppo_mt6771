@@ -561,3 +561,29 @@ static int __init init_trampolines(void)
 	return 0;
 }
 late_initcall(init_trampolines);
+
+#if !IS_ENABLED(CONFIG_DYNAMIC_FTRACE)
+/*
+ * ftrace direct calls (5.5+) are not backported.  BPF trampolines that
+ * request a direct call fail to attach instead of corrupting the ftrace
+ * state.
+ */
+int register_ftrace_direct(unsigned long ip, unsigned long addr)
+{
+	return -ENOTSUPP;
+}
+EXPORT_SYMBOL_GPL(register_ftrace_direct);
+
+int unregister_ftrace_direct(unsigned long ip, unsigned long addr)
+{
+	return -ENOTSUPP;
+}
+EXPORT_SYMBOL_GPL(unregister_ftrace_direct);
+
+int modify_ftrace_direct(unsigned long ip, unsigned long old_addr,
+			 unsigned long new_addr)
+{
+	return -ENOTSUPP;
+}
+EXPORT_SYMBOL_GPL(modify_ftrace_direct);
+#endif

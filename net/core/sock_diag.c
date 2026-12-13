@@ -31,6 +31,12 @@ u64 sock_gen_cookie(struct sock *sk)
 	}
 }
 
+u64 __sock_gen_cookie(struct sock *sk)
+{
+	return sock_gen_cookie(sk);
+}
+EXPORT_SYMBOL_GPL(__sock_gen_cookie);
+
 int sock_diag_check_cookie(struct sock *sk, const __u32 *cookie)
 {
 	u64 res;

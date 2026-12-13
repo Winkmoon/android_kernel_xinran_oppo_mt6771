@@ -234,6 +234,15 @@ static inline struct tls_sw_context *tls_sw_ctx(
 	return (struct tls_sw_context *)tls_ctx->priv_ctx;
 }
 
+static inline bool tls_sw_has_ctx_rx(const struct sock *sk)
+{
+	struct tls_context *ctx = tls_get_ctx(sk);
+
+	if (!ctx)
+		return false;
+	return !!tls_sw_ctx(ctx);
+}
+
 static inline struct tls_offload_context *tls_offload_ctx(
 		const struct tls_context *tls_ctx)
 {
