@@ -105,6 +105,7 @@
 #include <linux/sched.h>
 #include <linux/sched/mm.h>
 #include <linux/timer.h>
+#include <linux/time32.h>
 #include <linux/string.h>
 #include <linux/sockios.h>
 #include <linux/net.h>
