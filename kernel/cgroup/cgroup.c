@@ -5089,14 +5089,6 @@ static struct cgroup *cgroup_create(struct cgroup *parent)
 	if (ret)
 		goto out_free_cgrp;
 
-	/* create the directory */
-	kn = kernfs_create_dir(parent->kn, name, mode, cgrp);
-	if (IS_ERR(kn)) {
-		ret = PTR_ERR(kn);
-		goto out_cancel_ref;
-	}
-	cgrp->kn = kn;
-
 	init_cgroup_housekeeping(cgrp);
 
 	cgrp->self.parent = &parent->self;
