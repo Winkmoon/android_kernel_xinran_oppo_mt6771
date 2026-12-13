@@ -8852,7 +8852,6 @@ static void perf_addr_filter_apply(struct perf_addr_filter *filter,
 	struct vm_area_struct *vma;
 
 	for (vma = mm->mmap; vma; vma = vma->vm_next) {
-#if defined(OPLUS_FEATURE_VIRTUAL_RESERVE_MEMORY) && defined(CONFIG_VIRTUAL_RESERVE_MEMORY)
 		if (!vma->vm_file)
 			continue;
 
