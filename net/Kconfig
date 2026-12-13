@@ -48,6 +48,24 @@ config COMPAT_NETLINK_MESSAGES
 config NET_INGRESS
 	bool
 
+config BPF_CGROUP_SOCK_BIND
+	bool
+	depends on INET
+	help
+	  The 5.10 bpf_bind() helper needs __inet_bind()/__inet6_bind()
+	  with the BIND_* flag interface, which this 4.14 tree does not
+	  provide yet.  Keep the helper compiled out until that bind
+	  refactor is backported.
+
+config BPF_FIB_LOOKUP_IPV6
+	bool
+	depends on IPV6
+	help
+	  The 5.10 bpf_ipv6_fib_lookup() helper relies on the fib6_info
+	  route API that was introduced in 4.15.  This 4.14 tree does not
+	  have it, so the helper stays compiled out until that API is
+	  backported.
+
 config NET_EGRESS
 	bool
 

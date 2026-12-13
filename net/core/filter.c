@@ -71,11 +71,13 @@
 #include <net/arp.h>
 #include <net/ipv6.h>
 #include <net/net_namespace.h>
+#if IS_ENABLED(CONFIG_IPV6_SEG6_BPF)
 #include <linux/seg6_local.h>
 #include <net/seg6.h>
 #include <net/seg6_local.h>
+#endif
 #include <net/lwtunnel.h>
-#include <net/ipv6_stubs.h>
+#include <net/addrconf.h>
 #include <net/bpf_sk_storage.h>
 #include <net/transp_v6.h>
 #include <linux/btf_ids.h>
@@ -2237,7 +2239,7 @@ static int bpf_out_neigh_v6(struct net *net, struct sk_buff *skb,
 
 		sock_confirm_neigh(skb, neigh);
 		dev_xmit_recursion_inc();
-		ret = neigh_output(neigh, skb, false);
+		ret = neigh_output(neigh, skb);
 		dev_xmit_recursion_dec();
 		rcu_read_unlock_bh();
 		return ret;
@@ -2351,7 +2353,7 @@ static int bpf_out_neigh_v4(struct net *net, struct sk_buff *skb,
 
 		sock_confirm_neigh(skb, neigh);
 		dev_xmit_recursion_inc();
-		ret = neigh_output(neigh, skb, is_v6gw);
+		ret = neigh_output(neigh, skb);
 		dev_xmit_recursion_dec();
 		rcu_read_unlock_bh();
 		return ret;
@@ -3993,8 +3995,10 @@ static int __bpf_tx_xdp_map(struct net_device *dev_rx, void *fwd,
 		return dev_map_enqueue(fwd, xdp, dev_rx);
 	case BPF_MAP_TYPE_CPUMAP:
 		return cpu_map_enqueue(fwd, xdp, dev_rx);
+#ifdef CONFIG_XDP_SOCKETS
 	case BPF_MAP_TYPE_XSKMAP:
 		return __xsk_map_redirect(fwd, xdp);
+#endif
 	default:
 		return -EBADRQC;
 	}
@@ -4005,7 +4009,9 @@ void xdp_do_flush(void)
 {
 	__dev_flush();
 	__cpu_map_flush();
+#ifdef CONFIG_XDP_SOCKETS
 	__xsk_map_flush();
+#endif
 }
 EXPORT_SYMBOL_GPL(xdp_do_flush);
 
@@ -4018,8 +4024,10 @@ static inline void *__xdp_map_lookup_elem(struct bpf_map *map, u32 index)
 		return __dev_map_hash_lookup_elem(map, index);
 	case BPF_MAP_TYPE_CPUMAP:
 		return __cpu_map_lookup_elem(map, index);
+#ifdef CONFIG_XDP_SOCKETS
 	case BPF_MAP_TYPE_XSKMAP:
 		return __xsk_map_lookup_elem(map, index);
+#endif
 	default:
 		return NULL;
 	}
@@ -4100,6 +4108,7 @@ static int xdp_do_generic_redirect_map(struct net_device *dev,
 		err = dev_map_generic_redirect(dst, skb, xdp_prog);
 		if (unlikely(err))
 			goto err;
+#ifdef CONFIG_XDP_SOCKETS
 	} else if (map->map_type == BPF_MAP_TYPE_XSKMAP) {
 		struct xdp_sock *xs = fwd;
 
@@ -4107,6 +4116,7 @@ static int xdp_do_generic_redirect_map(struct net_device *dev,
 		if (err)
 			goto err;
 		consume_skb(skb);
+#endif
 	} else {
 		/* TODO: Handle BPF_MAP_TYPE_CPUMAP */
 		err = -EBADRQC;
@@ -4458,7 +4468,7 @@ BPF_CALL_3(bpf_skb_set_tunnel_opt, struct sk_buff *, skb,
 	if (unlikely(size > IP_TUNNEL_OPTS_MAX))
 		return -ENOMEM;
 
-	ip_tunnel_info_opts_set(info, from, size, TUNNEL_OPTIONS_PRESENT);
+	ip_tunnel_info_opts_set(info, from, size);
 
 	return 0;
 }
@@ -4891,7 +4901,7 @@ static int _bpf_setsockopt(struct sock *sk, int level, int optname,
 			strncpy(name, optval, min_t(long, optlen,
 						    TCP_CA_NAME_MAX-1));
 			name[TCP_CA_NAME_MAX-1] = 0;
-			ret = tcp_set_congestion_control(sk, name, false, true);
+			ret = tcp_set_congestion_control(sk, name, true, true, false);
 		} else {
 			struct inet_connection_sock *icsk = inet_csk(sk);
 			struct tcp_sock *tp = tcp_sk(sk);
@@ -5005,9 +5015,9 @@ static int _bpf_getsockopt(struct sock *sk, int level, int optname,
 			tp = tcp_sk(sk);
 
 			if (optlen <= 0 || !tp->saved_syn ||
-			    optlen > tcp_saved_syn_len(tp->saved_syn))
+			    optlen > tp->saved_syn[0])
 				goto err_clear;
-			memcpy(optval, tp->saved_syn->data, optlen);
+			memcpy(optval, tp->saved_syn + 1, optlen);
 			break;
 		default:
 			goto err_clear;
@@ -5129,7 +5139,9 @@ static int bpf_sock_ops_get_syn(struct bpf_sock_ops_kern *bpf_sock,
 		}
 	} else {
 		struct sock *sk = bpf_sock->sk;
-		struct saved_syn *saved_syn;
+		u32 *saved_syn;
+		u32 saved_syn_len, network_hdrlen;
+		const u8 *data;
 
 		if (sk->sk_state == TCP_NEW_SYN_RECV)
 			/* synack retransmit. bpf_sock->syn_skb will
@@ -5143,27 +5155,40 @@ static int bpf_sock_ops_get_syn(struct bpf_sock_ops_kern *bpf_sock,
 		if (!saved_syn)
 			return -ENOENT;
 
+		/* This tree keeps Android's TCP_SAVE_SYN layout:
+		 * saved_syn[0] holds the length and the L3+L4 headers
+		 * follow at saved_syn + 1.  The MAC header is never
+		 * saved by tcp_reqsk_record_syn().
+		 */
+		saved_syn_len = saved_syn[0];
+		data = (const u8 *)(saved_syn + 1);
+		if (saved_syn_len < 1)
+			return -EINVAL;
+
+		switch (data[0] >> 4) {
+		case 4:
+			network_hdrlen = (data[0] & 0x0f) * 4;
+			break;
+		case 6:
+			network_hdrlen = 40;
+			break;
+		default:
+			return -EINVAL;
+		}
+
+		if (network_hdrlen > saved_syn_len)
+			return -EINVAL;
+
 		if (optname == TCP_BPF_SYN) {
-			hdr_start = saved_syn->data +
-				saved_syn->mac_hdrlen +
-				saved_syn->network_hdrlen;
-			ret = saved_syn->tcp_hdrlen;
+			hdr_start = data + network_hdrlen;
+			ret = saved_syn_len - network_hdrlen;
 		} else if (optname == TCP_BPF_SYN_IP) {
-			hdr_start = saved_syn->data +
-				saved_syn->mac_hdrlen;
-			ret = saved_syn->network_hdrlen +
-				saved_syn->tcp_hdrlen;
+			hdr_start = data;
+			ret = saved_syn_len;
 		} else {
 			/* optname == TCP_BPF_SYN_MAC */
-
-			/* TCP_SAVE_SYN may not have saved the mac hdr */
-			if (!saved_syn->mac_hdrlen)
-				return -ENOENT;
-
-			hdr_start = saved_syn->data;
-			ret = saved_syn->mac_hdrlen +
-				saved_syn->network_hdrlen +
-				saved_syn->tcp_hdrlen;
+			/* TCP_SAVE_SYN does not save the mac hdr */
+			return -ENOENT;
 		}
 	}
 
@@ -5232,6 +5257,7 @@ static const struct bpf_func_proto bpf_sock_ops_cb_flags_set_proto = {
 	.arg2_type	= ARG_ANYTHING,
 };
 
+#ifdef CONFIG_BPF_CGROUP_SOCK_BIND
 const struct ipv6_bpf_stub *ipv6_bpf_stub __read_mostly;
 EXPORT_SYMBOL_GPL(ipv6_bpf_stub);
 
@@ -5277,6 +5303,7 @@ static const struct bpf_func_proto bpf_bind_proto = {
 	.arg2_type	= ARG_PTR_TO_MEM,
 	.arg3_type	= ARG_CONST_SIZE,
 };
+#endif /* CONFIG_BPF_CGROUP_SOCK_BIND */
 
 #ifdef CONFIG_XFRM
 BPF_CALL_5(bpf_skb_get_xfrm_state, struct sk_buff *, skb, u32, index,
@@ -5422,12 +5449,12 @@ static int bpf_ipv4_fib_lookup(struct net *net, struct bpf_fib_lookup *params,
 	nh = &res.fi->fib_nh[res.nh_sel];
 
 	/* do not handle lwt encaps right now */
-	if (nh->fib_nh_lws)
+	if (nh->nh_lwtstate)
 		return BPF_FIB_LKUP_RET_UNSUPP_LWT;
 
-	dev = nh->fib_nh_dev;
-	if (nh->fib_nh_gw4)
-		params->ipv4_dst = nh->fib_nh_gw4;
+	dev = nh->nh_dev;
+	if (nh->nh_gw)
+		params->ipv4_dst = nh->nh_gw;
 
 	params->rt_metric = res.fi->fib_priority;
 	params->ifindex = dev->ifindex;
@@ -5443,7 +5470,7 @@ static int bpf_ipv4_fib_lookup(struct net *net, struct bpf_fib_lookup *params,
 }
 #endif
 
-#if IS_ENABLED(CONFIG_IPV6)
+#if IS_ENABLED(CONFIG_IPV6) && IS_ENABLED(CONFIG_BPF_FIB_LOOKUP_IPV6)
 static int bpf_ipv6_fib_lookup(struct net *net, struct bpf_fib_lookup *params,
 			       u32 flags, bool check_mtu)
 {
@@ -5573,7 +5600,7 @@ BPF_CALL_4(bpf_xdp_fib_lookup, struct xdp_buff *, ctx,
 		return bpf_ipv4_fib_lookup(dev_net(ctx->rxq->dev), params,
 					   flags, true);
 #endif
-#if IS_ENABLED(CONFIG_IPV6)
+#if IS_ENABLED(CONFIG_IPV6) && IS_ENABLED(CONFIG_BPF_FIB_LOOKUP_IPV6)
 	case AF_INET6:
 		return bpf_ipv6_fib_lookup(dev_net(ctx->rxq->dev), params,
 					   flags, true);
@@ -5614,7 +5641,7 @@ BPF_CALL_4(bpf_skb_fib_lookup, struct sk_buff *, skb,
 		rc = bpf_ipv4_fib_lookup(net, params, flags, check_mtu);
 		break;
 #endif
-#if IS_ENABLED(CONFIG_IPV6)
+#if IS_ENABLED(CONFIG_IPV6) && IS_ENABLED(CONFIG_BPF_FIB_LOOKUP_IPV6)
 	case AF_INET6:
 		rc = bpf_ipv6_fib_lookup(net, params, flags, check_mtu);
 		break;
@@ -5960,12 +5987,12 @@ static struct sock *sk_lookup(struct net *net, struct bpf_sock_tuple *tuple,
 					    src6, tuple->ipv6.sport,
 					    dst6, ntohs(tuple->ipv6.dport),
 					    dif, sdif, &refcounted);
-		else if (likely(ipv6_bpf_stub))
-			sk = ipv6_bpf_stub->udp6_lib_lookup(net,
-							    src6, tuple->ipv6.sport,
-							    dst6, tuple->ipv6.dport,
-							    dif, sdif,
-							    &udp_table, NULL);
+		else
+			sk = __udp6_lib_lookup(net,
+					       src6, tuple->ipv6.sport,
+					       dst6, tuple->ipv6.dport,
+					       dif, sdif,
+					       &udp_table, NULL);
 #endif
 	}
 
@@ -6498,6 +6525,7 @@ BPF_CALL_1(bpf_skb_ecn_set_ce, struct sk_buff *, skb)
 	return INET_ECN_set_ce(skb);
 }
 
+#ifdef CONFIG_XDP_SOCKETS
 bool bpf_xdp_sock_is_valid_access(int off, int size, enum bpf_access_type type,
 				  struct bpf_insn_access_aux *info)
 {
@@ -6537,6 +6565,7 @@ u32 bpf_xdp_sock_convert_ctx_access(enum bpf_access_type type,
 
 	return insn - insn_buf;
 }
+#endif /* CONFIG_XDP_SOCKETS */
 
 static const struct bpf_func_proto bpf_skb_ecn_set_ce_proto = {
 	.func           = bpf_skb_ecn_set_ce,
@@ -7039,6 +7068,7 @@ sock_addr_func_proto(enum bpf_func_id func_id, const struct bpf_prog *prog)
 	case BPF_FUNC_get_current_uid_gid:
 		return &bpf_get_current_uid_gid_proto;
 	case BPF_FUNC_bind:
+#ifdef CONFIG_BPF_CGROUP_SOCK_BIND
 		switch (prog->expected_attach_type) {
 		case BPF_CGROUP_INET4_CONNECT:
 		case BPF_CGROUP_INET6_CONNECT:
@@ -7046,6 +7076,9 @@ sock_addr_func_proto(enum bpf_func_id func_id, const struct bpf_prog *prog)
 		default:
 			return NULL;
 		}
+#else
+		return NULL;
+#endif
 	case BPF_FUNC_get_socket_cookie:
 		return &bpf_get_socket_cookie_sock_addr_proto;
 	case BPF_FUNC_get_netns_cookie:
