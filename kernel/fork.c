@@ -22,6 +22,7 @@
 #include <linux/sched/task.h>
 #include <linux/sched/task_stack.h>
 #include <linux/sched/cputime.h>
+#include <linux/sched/signal.h>
 #include <linux/rtmutex.h>
 #include <linux/init.h>
 #include <linux/unistd.h>
@@ -1440,6 +1441,11 @@ static int copy_sighand(unsigned long clone_flags, struct task_struct *tsk)
 	spin_lock_irq(&current->sighand->siglock);
 	memcpy(sig->action, current->sighand->action, sizeof(sig->action));
 	spin_unlock_irq(&current->sighand->siglock);
+
+	/* Reset all signal handler not set to SIG_IGN to SIG_DFL. */
+	if (clone_flags & CLONE_CLEAR_SIGHAND)
+		flush_signal_handlers(tsk, 0);
+
 	return 0;
 }
 
@@ -1792,27 +1798,12 @@ static __latent_entropy struct task_struct *copy_process(
 	}
 
 	if (clone_flags & CLONE_PIDFD) {
-		int reserved;
-
 		/*
-		 * - CLONE_PARENT_SETTID is useless for pidfds and also
-		 *   parent_tidptr is used to return pidfds.
 		 * - CLONE_DETACHED is blocked so that we can potentially
 		 *   reuse it later for CLONE_PIDFD.
 		 * - CLONE_THREAD is blocked until someone really needs it.
 		 */
-		if (clone_flags &
-		    (CLONE_DETACHED | CLONE_PARENT_SETTID | CLONE_THREAD))
-			return ERR_PTR(-EINVAL);
-
-		/*
-		 * Verify that parent_tidptr is sane so we can potentially
-		 * reuse it later.
-		 */
-		if (get_user(reserved, parent_tidptr))
-			return ERR_PTR(-EFAULT);
-
-		if (reserved != 0)
+		if (clone_flags & (CLONE_DETACHED | CLONE_THREAD))
 			return ERR_PTR(-EINVAL);
 	}
 
@@ -2441,6 +2432,98 @@ SYSCALL_DEFINE5(clone, unsigned long, clone_flags, unsigned long, newsp,
 	return _do_fork(clone_flags, newsp, 0, parent_tidptr, child_tidptr, tls);
 }
 #endif
+
+#ifdef __ARCH_WANT_SYS_CLONE3
+
+/* All legacy clone() flags are accepted; anything above must be explicit. */
+#define CLONE_LEGACY_FLAGS	0xffffffffULL
+
+noinline static int copy_clone_args_from_user(unsigned long *clone_flags,
+					      int __user **parent_tidptr,
+					      int __user **child_tidptr,
+					      unsigned long *stack_start,
+					      unsigned long *stack_size,
+					      unsigned long *tls,
+					      struct clone_args __user *uargs,
+					      size_t size)
+{
+	struct clone_args args;
+	unsigned long flags;
+	u64 exit_signal;
+
+	if (unlikely(size < sizeof(struct clone_args)))
+		return -EINVAL;
+
+	/*
+	 * Only the published CLONE_ARGS_SIZE_VER1 bytes are read; userspace
+	 * may pass a larger, versioned struct.
+	 */
+	if (unlikely(copy_from_user(&args, uargs, sizeof(struct clone_args))))
+		return -EFAULT;
+
+	/* set_tid (CRIU) needs the 5.x pid namespace rework; not supported. */
+	if (unlikely(args.set_tid != 0 || args.set_tid_size != 0))
+		return -EINVAL;
+
+	flags = (unsigned long)args.flags;
+	if (unlikely(flags & ~(CLONE_LEGACY_FLAGS | CLONE_CLEAR_SIGHAND)))
+		return -EINVAL;
+
+	/*
+	 * - make the CLONE_DETACHED bit reusable for clone3
+	 * - make the CSIGNAL bits reusable for clone3
+	 */
+	if (unlikely(flags & (CLONE_DETACHED | CSIGNAL)))
+		return -EINVAL;
+
+	if (unlikely((flags & (CLONE_SIGHAND | CLONE_CLEAR_SIGHAND)) ==
+		     (CLONE_SIGHAND | CLONE_CLEAR_SIGHAND)))
+		return -EINVAL;
+
+	exit_signal = args.exit_signal;
+	if (unlikely((exit_signal & ~((u64)CSIGNAL)) ||
+		     !valid_signal(exit_signal)))
+		return -EINVAL;
+
+	if (unlikely((flags & (CLONE_THREAD | CLONE_PARENT)) && exit_signal))
+		return -EINVAL;
+
+	/*
+	 * clone(CLONE_PIDFD) uses parent_tidptr to return a pidfd, so it
+	 * cannot be combined with CLONE_PARENT_SETTID either.
+	 */
+	if (unlikely((flags & CLONE_PIDFD) && (flags & CLONE_PARENT_SETTID)))
+		return -EINVAL;
+
+	*clone_flags = flags | (unsigned long)(exit_signal & CSIGNAL);
+	if (flags & CLONE_PIDFD)
+		*parent_tidptr = u64_to_user_ptr(args.pidfd);
+	else
+		*parent_tidptr = u64_to_user_ptr(args.parent_tid);
+	*child_tidptr = u64_to_user_ptr(args.child_tid);
+	*stack_start = (unsigned long)args.stack;
+	*stack_size = (unsigned long)args.stack_size;
+	*tls = (unsigned long)args.tls;
+
+	return 0;
+}
+
+SYSCALL_DEFINE2(clone3, struct clone_args __user *, uargs, size_t, size)
+{
+	unsigned long clone_flags, stack_start, stack_size, tls;
+	int __user *parent_tidptr, *child_tidptr;
+	int err;
+
+	err = copy_clone_args_from_user(&clone_flags, &parent_tidptr,
+					&child_tidptr, &stack_start,
+					&stack_size, &tls, uargs, size);
+	if (err)
+		return err;
+
+	return _do_fork(clone_flags, stack_start, stack_size, parent_tidptr,
+			child_tidptr, tls);
+}
+#endif /* __ARCH_WANT_SYS_CLONE3 */
 
 void walk_process_tree(struct task_struct *top, proc_visitor visitor, void *data)
 {
