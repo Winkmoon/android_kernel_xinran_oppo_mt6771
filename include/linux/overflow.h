@@ -255,19 +255,6 @@ static inline size_t __must_check size_mul(size_t factor1, size_t factor2)
 }
 
 /**
- * array_size() - Calculate size of 2-dimensional array.
- *
- * @a: dimension one
- * @b: dimension two
- *
- * Calculates size of 2-dimensional array: @a * @b.
- *
- * Returns: number of bytes needed to represent the array or SIZE_MAX on
- * overflow.
- */
-#define array_size(a, b)	size_mul(a, b)
-
-/**
  * size_add() - Calculate size_t addition with saturation at SIZE_MAX
  *
  * @addend1: first addend
