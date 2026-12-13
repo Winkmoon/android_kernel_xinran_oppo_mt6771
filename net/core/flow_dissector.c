@@ -854,10 +854,13 @@ ip_proto_again:
 
 	if (dissector_uses_key(flow_dissector,
 			       FLOW_DISSECTOR_KEY_ICMP)) {
+		u16 icmp = ntohs(skb_flow_get_be16(skb, nhoff, data, hlen));
+
 		key_icmp = skb_flow_dissector_target(flow_dissector,
 						     FLOW_DISSECTOR_KEY_ICMP,
 						     target_container);
-		key_icmp->icmp = skb_flow_get_be16(skb, nhoff, data, hlen);
+		key_icmp->type = icmp >> 8;
+		key_icmp->code = icmp & 0xff;
 	}
 
 	/* Process result of IP proto processing */
