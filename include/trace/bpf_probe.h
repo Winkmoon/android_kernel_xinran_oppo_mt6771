@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 
+/* bpf_trace_runN / __CAST / bpf_raw_event_map live here */
+#include <linux/trace_events.h>
+
 #undef TRACE_SYSTEM_VAR
 
 #ifdef CONFIG_BPF_EVENTS
