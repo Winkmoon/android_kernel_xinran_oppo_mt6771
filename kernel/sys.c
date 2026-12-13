@@ -1202,6 +1202,12 @@ SYSCALL_DEFINE1(newuname, struct new_utsname __user *, name)
 	return 0;
 }
 
+SYSCALL_DEFINE3(close_range, unsigned int, fd, unsigned int, max_fd,
+		unsigned int, flags)
+{
+	return __close_range(fd, max_fd, flags);
+}
+
 #ifdef __ARCH_WANT_SYS_OLD_UNAME
 /*
  * Old cruft
