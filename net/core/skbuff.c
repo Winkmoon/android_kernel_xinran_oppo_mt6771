@@ -328,15 +328,19 @@ EXPORT_SYMBOL(__alloc_skb);
  *  before giving packet to stack.
  *  RX rings only contains data buffers, not full skbs.
  */
-struct sk_buff *__build_skb(void *data, unsigned int frag_size)
+/**
+ * build_skb_around - populate an existing skb around the data buffer
+ * @skb: skb to initialize
+ * @data: data buffer provided by caller
+ * @frag_size: size of data, or 0 if head was kmalloced
+ *
+ * Same as build_skb() but the &sk_buff is provided by the caller.
+ */
+struct sk_buff *build_skb_around(struct sk_buff *skb, void *data,
+				 unsigned int frag_size)
 {
 	struct skb_shared_info *shinfo;
-	struct sk_buff *skb;
 	unsigned int size = frag_size ? : ksize(data);
-
-	skb = kmem_cache_alloc(skbuff_head_cache, GFP_ATOMIC);
-	if (!skb)
-		return NULL;
 
 	size -= SKB_DATA_ALIGN(sizeof(struct skb_shared_info));
 
@@ -354,6 +358,23 @@ struct sk_buff *__build_skb(void *data, unsigned int frag_size)
 	shinfo = skb_shinfo(skb);
 	memset(shinfo, 0, offsetof(struct skb_shared_info, dataref));
 	atomic_set(&shinfo->dataref, 1);
+
+	return skb;
+}
+EXPORT_SYMBOL(build_skb_around);
+
+struct sk_buff *__build_skb(void *data, unsigned int frag_size)
+{
+	struct sk_buff *skb;
+
+	skb = kmem_cache_alloc(skbuff_head_cache, GFP_ATOMIC);
+	if (!skb)
+		return NULL;
+
+	if (unlikely(!build_skb_around(skb, data, frag_size))) {
+		kmem_cache_free(skbuff_head_cache, skb);
+		return NULL;
+	}
 
 	return skb;
 }

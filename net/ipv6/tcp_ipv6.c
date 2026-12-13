@@ -2071,3 +2071,11 @@ void tcpv6_exit(void)
 	inet6_unregister_protosw(&tcpv6_protosw);
 	inet6_del_protocol(&tcpv6_protocol, IPPROTO_TCP);
 }
+
+/* 5.10 syncookie BPF helper; needs tcp_get_syncookie_mss() backport. */
+u16 tcp_v6_get_syncookie(struct sock *sk, struct ipv6hdr *iph,
+			 struct tcphdr *th, u32 *cookie)
+{
+	return 0;
+}
+EXPORT_SYMBOL_GPL(tcp_v6_get_syncookie);

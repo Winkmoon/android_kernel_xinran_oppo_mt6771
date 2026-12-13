@@ -11,6 +11,13 @@
  * declaration here.  Add the real definitions together with the net/xdp
  * backend if AF_XDP is ever ported.
  */
+#ifdef CONFIG_XDP_SOCKETS
 struct xdp_sock;
+#else
+/* AF_XDP is compiled out; keep the ctx-access helpers buildable. */
+struct xdp_sock {
+	u32 queue_id;
+};
+#endif
 
 #endif /* _NET_XDP_SOCK_H */

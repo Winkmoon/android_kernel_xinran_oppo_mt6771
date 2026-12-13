@@ -3610,3 +3610,16 @@ bool sk_busy_loop_end(void *p, unsigned long start_time)
 }
 EXPORT_SYMBOL(sk_busy_loop_end);
 #endif /* CONFIG_NET_RX_BUSY_POLL */
+
+/*
+ * The 5.10 sk_storage map backend (net/core/bpf_sk_storage.c) is not
+ * backported; keep socket teardown/clone paths working without it.
+ */
+void bpf_sk_storage_free(struct sock *sk)
+{
+}
+
+int bpf_sk_storage_clone(const struct sock *sk, struct sock *newsk)
+{
+	return 0;
+}
