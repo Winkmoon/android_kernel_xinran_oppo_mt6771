@@ -5098,7 +5098,7 @@ static struct cgroup *cgroup_create(struct cgroup *parent)
 	if (cgrp->root == &cgrp_dfl_root) {
 		ret = cgroup_bpf_inherit(cgrp);
 		if (ret)
-			goto out_kernfs_remove;
+			goto out_idr_free;
 	}
 
 	/* A child inherits every effective freeze request from its parent. */
