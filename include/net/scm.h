@@ -3,6 +3,7 @@
 #define __LINUX_NET_SCM_H
 
 #include <linux/limits.h>
+#include <linux/sched/signal.h>
 #include <linux/net.h>
 #include <linux/cred.h>
 #include <linux/security.h>
