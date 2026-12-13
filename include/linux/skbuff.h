@@ -1234,6 +1234,7 @@ static inline bool skb_flow_dissect_flow_keys(const struct sk_buff *skb,
 				  NULL, 0, 0, 0, flags);
 }
 
+extern struct flow_dissector flow_keys_buf_dissector;
 static inline bool skb_flow_dissect_flow_keys_buf(struct flow_keys *flow,
 						  void *data, __be16 proto,
 						  int nhoff, int hlen,
