@@ -68,6 +68,8 @@
 #define SHA512_H7	0x5be0cd19137e2179ULL
 
 extern const u8 sha1_zero_message_hash[SHA1_DIGEST_SIZE];
+extern void sha1_init(__u32 *buf);
+extern void sha1_transform(__u32 *digest, const char *data, __u32 *array);
 
 extern const u8 sha224_zero_message_hash[SHA224_DIGEST_SIZE];
 

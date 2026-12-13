@@ -395,3 +395,25 @@ int perf_ftrace_event_register(struct trace_event_call *call,
 	return -EINVAL;
 }
 #endif /* CONFIG_FUNCTION_TRACER */
+
+#ifdef CONFIG_KPROBE_EVENTS
+int perf_kprobe_init(struct perf_event *p_event, bool is_retprobe)
+{
+	return -EOPNOTSUPP;
+}
+
+void perf_kprobe_destroy(struct perf_event *p_event)
+{
+}
+#endif /* CONFIG_KPROBE_EVENTS */
+
+#ifdef CONFIG_UPROBE_EVENTS
+int perf_uprobe_init(struct perf_event *p_event, bool is_retprobe)
+{
+	return -EOPNOTSUPP;
+}
+
+void perf_uprobe_destroy(struct perf_event *p_event)
+{
+}
+#endif /* CONFIG_UPROBE_EVENTS */

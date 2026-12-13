@@ -716,6 +716,13 @@ int security_capable(const struct cred *cred,
 	return call_int_hook(capable, 0, cred, ns, cap, opts);
 }
 
+int security_capable_noaudit(const struct cred *cred,
+			     struct user_namespace *ns,
+			     int cap)
+{
+	return security_capable(cred, ns, cap, CAP_OPT_NOAUDIT);
+}
+
 int security_quotactl(int cmds, int type, int id, struct super_block *sb)
 {
 	return call_int_hook(quotactl, 0, cmds, type, id, sb);

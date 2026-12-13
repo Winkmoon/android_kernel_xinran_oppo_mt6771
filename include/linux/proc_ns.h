@@ -24,6 +24,12 @@ struct proc_ns_operations {
 	struct ns_common *(*get_parent)(struct ns_common *ns);
 } __randomize_layout;
 
+extern bool ns_match(const struct ns_common *ns, dev_t dev, ino_t ino);
+
+typedef struct ns_common *ns_get_path_helper_t(void *);
+extern void *ns_get_path_cb(struct path *path, ns_get_path_helper_t *ns_get_cb,
+			    void *private_data);
+
 extern const struct proc_ns_operations netns_operations;
 extern const struct proc_ns_operations utsns_operations;
 extern const struct proc_ns_operations ipcns_operations;
