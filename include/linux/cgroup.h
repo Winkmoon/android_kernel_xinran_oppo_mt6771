@@ -703,6 +703,12 @@ void cgroup_path_from_kernfs_id(const union kernfs_node_id *id,
 #else /* !CONFIG_CGROUPS */
 
 struct cgroup_subsys_state;
+
+static inline u64 cgroup_id(struct cgroup *cgrp) { return 1; }
+static inline struct cgroup *cgroup_ancestor(struct cgroup *cgrp, int level)
+{
+	return NULL;
+}
 struct cgroup;
 
 static inline void css_put(struct cgroup_subsys_state *css) {}

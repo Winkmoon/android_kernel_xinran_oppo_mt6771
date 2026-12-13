@@ -34,6 +34,7 @@ struct neighbour *__ipv4_neigh_lookup_noref(struct net_device *dev, u32 key)
 }
 #endif
 
+#ifdef CONFIG_INET
 static inline struct neighbour *ip_neigh_gw4(struct net_device *dev,
 					     __be32 daddr)
 {
@@ -45,6 +46,7 @@ static inline struct neighbour *ip_neigh_gw4(struct net_device *dev,
 
 	return neigh;
 }
+#endif /* CONFIG_INET */
 
 static inline struct neighbour *__ipv4_neigh_lookup(struct net_device *dev, u32 key)
 {

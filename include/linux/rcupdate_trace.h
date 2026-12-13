@@ -79,6 +79,14 @@ void call_rcu_tasks_trace(struct rcu_head *rhp, rcu_callback_t func);
 void synchronize_rcu_tasks_trace(void);
 void rcu_barrier_tasks_trace(void);
 
+#else /* CONFIG_TASKS_TRACE_RCU */
+
+/* Plain-RCU fallbacks, see kernel/rcu/update.c */
+void rcu_read_lock_trace(void);
+void rcu_read_unlock_trace(void);
+void call_rcu_tasks_trace(struct rcu_head *rhp, rcu_callback_t func);
+void synchronize_rcu_tasks_trace(void);
+
 #endif /* #ifdef CONFIG_TASKS_TRACE_RCU */
 
 #endif /* __LINUX_RCUPDATE_TRACE_H */
