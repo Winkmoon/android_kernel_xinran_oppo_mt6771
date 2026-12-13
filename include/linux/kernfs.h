@@ -273,6 +273,10 @@ struct kernfs_ops {
 };
 
 #ifdef CONFIG_KERNFS
+int kernfs_xattr_get(struct kernfs_node *kn, const char *name,
+		     void *value, size_t size);
+int kernfs_xattr_set(struct kernfs_node *kn, const char *name,
+		     const void *value, size_t size, int flags);
 
 static inline enum kernfs_node_type kernfs_type(struct kernfs_node *kn)
 {

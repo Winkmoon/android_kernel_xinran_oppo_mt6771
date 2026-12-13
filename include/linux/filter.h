@@ -672,6 +672,8 @@ DECLARE_PER_CPU(struct bpf_redirect_info, bpf_redirect_info);
  * ensure that cb[] area can be written to when BPF program is
  * invoked (otherwise cb[] save/restore is necessary).
  */
+#define bpf_compute_data_end(skb)	bpf_compute_data_pointers(skb)
+
 static inline void bpf_compute_data_pointers(struct sk_buff *skb)
 {
 	struct bpf_skb_data_end *cb = (struct bpf_skb_data_end *)skb->cb;

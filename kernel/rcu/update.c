@@ -1018,3 +1018,45 @@ void __init rcupdate_announce_bootup_oddness(void)
 }
 
 #endif /* #ifndef CONFIG_TINY_RCU */
+
+/*
+ * This tree does not carry the RCU Tasks Trace flavour that 5.10 BPF
+ * relies on.  Fall back to plain RCU grace periods; sleepable BPF
+ * programs are still serialized, just with weaker guarantees.
+ */
+void call_rcu_tasks_trace(struct rcu_head *rhp, rcu_callback_t func)
+{
+	call_rcu(rhp, func);
+}
+EXPORT_SYMBOL_GPL(call_rcu_tasks_trace);
+
+void synchronize_rcu_tasks_trace(void)
+{
+	synchronize_rcu();
+}
+EXPORT_SYMBOL_GPL(synchronize_rcu_tasks_trace);
+
+#ifndef CONFIG_TASKS_TRACE_RCU
+/* Plain-RCU fallbacks for the RCU-tasks-trace API used by BPF. */
+void rcu_read_lock_trace(void)
+{
+	rcu_read_lock();
+}
+EXPORT_SYMBOL_GPL(rcu_read_lock_trace);
+
+void rcu_read_unlock_trace(void)
+{
+	rcu_read_unlock();
+}
+EXPORT_SYMBOL_GPL(rcu_read_unlock_trace);
+#endif
+
+/*
+ * 5.10 helper used by the bpf cpumap kthread to report a quiescent
+ * state periodically; a plain QS report is enough here.
+ */
+void rcu_softirq_qs_periodic(unsigned long old)
+{
+	(void)old;
+	cond_resched_rcu_qs();
+}

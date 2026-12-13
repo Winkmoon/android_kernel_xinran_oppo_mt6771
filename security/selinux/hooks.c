@@ -128,6 +128,12 @@ int get_current_security_context(char **context, u32 *context_len)
 #endif
 
 int selinux_enabled_boot __initdata = 1;
+
+bool selinux_is_enabled(void)
+{
+	return selinux_enabled_boot;
+}
+EXPORT_SYMBOL_GPL(selinux_is_enabled);
 #ifdef CONFIG_SECURITY_SELINUX_BOOTPARAM
 static int __init selinux_enabled_setup(char *str)
 {
