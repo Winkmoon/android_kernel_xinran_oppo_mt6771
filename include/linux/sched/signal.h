@@ -8,8 +8,6 @@
 #include <linux/sched/jobctl.h>
 #include <linux/sched/task.h>
 #include <linux/cred.h>
-#include <linux/mm.h>
-#include <asm/ptrace.h>
 
 /*
  * Types defining task->signal and task->sighand and APIs using them:
@@ -339,48 +337,6 @@ static inline int signal_pending_state(long state, struct task_struct *p)
 }
 
 /*
- * This should only be used in fault handlers to decide whether we
- * should stop the current fault routine to handle the signals
- * instead, especially with the case where we've got interrupted with
- * a VM_FAULT_RETRY.
- */
-static inline bool fault_signal_pending(int fault_flags,
-					struct pt_regs *regs)
-{
-	return unlikely((fault_flags & VM_FAULT_RETRY) &&
-			(fatal_signal_pending(current) ||
-			 (user_mode(regs) && signal_pending(current))));
-}
-
-/*
- * This should only be used in fault handlers to decide whether we
- * should stop the current fault routine to handle the signals
- * instead, especially with the case where we've got interrupted with
- * a VM_FAULT_RETRY.
- */
-static inline bool fault_signal_pending(int fault_flags,
-					struct pt_regs *regs)
-{
-	return unlikely((fault_flags & VM_FAULT_RETRY) &&
-			(fatal_signal_pending(current) ||
-			 (user_mode(regs) && signal_pending(current))));
-}
-
-/*
- * This should only be used in fault handlers to decide whether we
- * should stop the current fault routine to handle the signals
- * instead, especially with the case where we've got interrupted with
- * a VM_FAULT_RETRY.
- */
-static inline bool fault_signal_pending(int fault_flags,
-					struct pt_regs *regs)
-{
-	return unlikely((fault_flags & VM_FAULT_RETRY) &&
-			(fatal_signal_pending(current) ||
-			 (user_mode(regs) && signal_pending(current))));
-}
-
-/*
  * Reevaluate whether the task has signals pending delivery.
  * Wake the task if so.
  * This is required every time the blocked sigset_t changes.
@@ -590,99 +546,6 @@ extern bool current_is_single_threaded(void);
 
 typedef int (*proc_visitor)(struct task_struct *p, void *data);
 void walk_process_tree(struct task_struct *top, proc_visitor, void *);
-
-static inline
-struct pid *task_pid_type(struct task_struct *task, enum pid_type type)
-{
-	struct pid *pid;
-	if (type == PIDTYPE_PID)
-		pid = task_pid(task);
-	else
-		pid = task->signal->pids[type];
-	return pid;
-}
-
-static inline struct pid *task_tgid(struct task_struct *task)
-{
-	return task->signal->pids[PIDTYPE_TGID];
-}
-
-/*
- * Without tasklist or RCU lock it is not safe to dereference
- * the result of task_pgrp/task_session even if task == current,
- * we can race with another thread doing sys_setsid/sys_setpgid.
- */
-static inline struct pid *task_pgrp(struct task_struct *task)
-{
-	return task->signal->pids[PIDTYPE_PGID];
-}
-
-static inline struct pid *task_session(struct task_struct *task)
-{
-	return task->signal->pids[PIDTYPE_SID];
-}
-
-static inline
-struct pid *task_pid_type(struct task_struct *task, enum pid_type type)
-{
-	struct pid *pid;
-	if (type == PIDTYPE_PID)
-		pid = task_pid(task);
-	else
-		pid = task->signal->pids[type];
-	return pid;
-}
-
-static inline struct pid *task_tgid(struct task_struct *task)
-{
-	return task->signal->pids[PIDTYPE_TGID];
-}
-
-/*
- * Without tasklist or RCU lock it is not safe to dereference
- * the result of task_pgrp/task_session even if task == current,
- * we can race with another thread doing sys_setsid/sys_setpgid.
- */
-static inline struct pid *task_pgrp(struct task_struct *task)
-{
-	return task->signal->pids[PIDTYPE_PGID];
-}
-
-static inline struct pid *task_session(struct task_struct *task)
-{
-	return task->signal->pids[PIDTYPE_SID];
-}
-
-static inline
-struct pid *task_pid_type(struct task_struct *task, enum pid_type type)
-{
-	struct pid *pid;
-	if (type == PIDTYPE_PID)
-		pid = task_pid(task);
-	else
-		pid = task->signal->pids[type];
-	return pid;
-}
-
-static inline struct pid *task_tgid(struct task_struct *task)
-{
-	return task->signal->pids[PIDTYPE_TGID];
-}
-
-/*
- * Without tasklist or RCU lock it is not safe to dereference
- * the result of task_pgrp/task_session even if task == current,
- * we can race with another thread doing sys_setsid/sys_setpgid.
- */
-static inline struct pid *task_pgrp(struct task_struct *task)
-{
-	return task->signal->pids[PIDTYPE_PGID];
-}
-
-static inline struct pid *task_session(struct task_struct *task)
-{
-	return task->signal->pids[PIDTYPE_SID];
-}
 
 static inline int get_nr_threads(struct task_struct *tsk)
 {
