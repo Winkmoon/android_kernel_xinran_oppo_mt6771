@@ -13,8 +13,8 @@ struct module;
 struct bpf_link;
 
 struct bpf_preload_info {
-	const char *link_name;
-	struct bpf_link *link;
+	char link_name[16];
+	int link_id;
 };
 
 /* Stand-in for struct umd_info (kernel/umd.c, 5.10): only tgid is used. */
