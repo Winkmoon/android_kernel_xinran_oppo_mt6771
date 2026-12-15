@@ -876,6 +876,14 @@ CONFIG_NET_L3_MASTER_DEV=y
 CONFIG_IPVLAN=y
 CONFIG_VXLAN=y
 
+# AF_VSOCK
+CONFIG_VSOCKETS=y
+# VIRTIO_VSOCKETS depends on VIRTIO, which is promptless and can only be
+# selected by a transport (VIRTIO_MMIO / VIRTIO_PCI / RPMSG). VIRTIO_MMIO
+# is the standard arm64 way to pull in the virtio bus without PCI.
+CONFIG_VIRTIO_MMIO=y
+CONFIG_VIRTIO_VSOCKETS=y
+
 # MGLRU
 CONFIG_LRU_GEN=y
 CONFIG_LRU_GEN_ENABLED=y
