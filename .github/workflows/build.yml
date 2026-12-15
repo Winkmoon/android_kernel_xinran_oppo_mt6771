@@ -4,7 +4,7 @@ env:
   KERNEL_VERSION: '4.14'
   KERNEL_NAME: 'ran'
   # Immutable revision of the patch branch; update deliberately with new patches.
-  BAKASU_PATCH_REF: '36dd50079a42bd1d1806427df1d57013099c3955'
+  BAKASU_PATCH_REF: '606d4a270c77796aca0b8cb233b4e550e482c221'
   BAKASU_ENABLED: ${{ inputs.integrate_bakasu }}
   INTEGRATION_VARIANT: ${{ inputs.integrate_bakasu && 'bakasu' || 'plain' }}
 on:
@@ -20,7 +20,7 @@ on:
         required: false
         type: string
       integrate_bakasu:
-        description: '集成 BakaSU main + SUSFS 4.14 + inline hook'
+        description: '集成 BakaSU main + SUSFS(4.14/5.10bpf 按分支自动选择) + inline hook'
         required: false
         type: boolean
         default: false
@@ -67,6 +67,19 @@ jobs:
           fi
           # Git ref validation rejects newlines/control characters before writing outputs.
           printf 'branch=%s\nsha=%s\n' "$branch" "$sha" >> "$GITHUB_OUTPUT"
+
+      - name: 选择 BakaSU 补丁目录
+        id: bakasu-patch
+        env:
+          SOURCE_BRANCH: ${{ steps.target.outputs.branch }}
+        run: |
+          set -euo pipefail
+          # 5.10bpf 分支使用单独适配的补丁，其它分支沿用 4.14 补丁。
+          if [[ "$SOURCE_BRANCH" == "5.10bpf" ]]; then
+            printf 'dir=bakasu/5.10bpf\nsusfs=susfs_patch_to_5.10bpf.patch\nfix=inline-hook-5.10bpf-fix.patch\n' >> "$GITHUB_OUTPUT"
+          else
+            printf 'dir=bakasu/4.14\nsusfs=susfs_patch_to_4.14.patch\nfix=inline-hook-4.14-fix.patch\n' >> "$GITHUB_OUTPUT"
+          fi
 
       - name: 最大化建筑空间
         uses: easimon/maximize-build-space@master
@@ -250,12 +263,12 @@ jobs:
           printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
           printf 'BakaSU main: %s\n' "$sha" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: BakaSU 3 - 应用 SUSFS 4.14 补丁
+      - name: BakaSU 3 - 应用 SUSFS 补丁
         if: ${{ inputs.integrate_bakasu }}
         run: |
           set -euo pipefail
           cd kernel_workspace/common
-          patch_file="$GITHUB_WORKSPACE/kernel_patches/bakasu/4.14/susfs_patch_to_4.14.patch"
+          patch_file="$GITHUB_WORKSPACE/kernel_patches/${{ steps.bakasu-patch.outputs.dir }}/${{ steps.bakasu-patch.outputs.susfs }}"
           git apply --check "$patch_file"
           git apply "$patch_file"
           test -s fs/susfs.c
@@ -267,7 +280,7 @@ jobs:
         run: |
           set -euo pipefail
           cd kernel_workspace/common
-          patch_file="$GITHUB_WORKSPACE/kernel_patches/bakasu/4.14/selinux_static_export.patch"
+          patch_file="$GITHUB_WORKSPACE/kernel_patches/${{ steps.bakasu-patch.outputs.dir }}/selinux_static_export.patch"
           git apply --check "$patch_file"
           git apply "$patch_file"
 
@@ -276,14 +289,14 @@ jobs:
         run: |
           set -euo pipefail
           cd kernel_workspace/common
-          bash -e "$GITHUB_WORKSPACE/kernel_patches/bakasu/4.14/susfs_inline_hook_patches.sh" 2>&1 | tee "$RUNNER_TEMP/bakasu-inline.log"
+          bash -e "$GITHUB_WORKSPACE/kernel_patches/${{ steps.bakasu-patch.outputs.dir }}/susfs_inline_hook_patches.sh" 2>&1 | tee "$RUNNER_TEMP/bakasu-inline.log"
           # The supplied script can report failure while returning success.
           if grep -E 'patch failed|contains KernelSU' "$RUNNER_TEMP/bakasu-inline.log"; then
             echo '::error::inline hook 有失败或跳过，请检查源文件，拒绝继续构建'
             exit 1
           fi
-          # Keep the supplied script unchanged; correct its two 4.14 call sites.
-          fix="$GITHUB_WORKSPACE/kernel_patches/bakasu/4.14/inline-hook-4.14-fix.patch"
+          # Keep the supplied script unchanged; correct its two call sites.
+          fix="$GITHUB_WORKSPACE/kernel_patches/${{ steps.bakasu-patch.outputs.dir }}/${{ steps.bakasu-patch.outputs.fix }}"
           git apply --check "$fix"
           git apply "$fix"
           python3 - <<'PY'
