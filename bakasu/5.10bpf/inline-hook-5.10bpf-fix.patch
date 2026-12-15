@@ -1,0 +1,64 @@
+diff --git a/fs/exec.c b/fs/exec.c
+--- a/fs/exec.c
++++ b/fs/exec.c
+@@ -1879,10 +1879,15 @@
+ 	retval = exec_binprm(bprm);
+ 	if (retval < 0)
+ 		goto out;
+ 
+ 	/* execve succeeded */
++#ifdef CONFIG_KSU_SUSFS
++	if (unlikely(is_su_session))
++		(void)ksu_handle_post_execveat_sucompat(&fd, &filename, &argv, &envp, &flags, &retval);
++#endif // #ifdef CONFIG_KSU_SUSFS
++
+ 	current->fs->in_exec = 0;
+ 	current->in_execve = 0;
+ 	membarrier_execve(current);
+ 	acct_update_integrals(current);
+ 	task_numa_free(current, false);
+@@ -1901,15 +1906,10 @@
+ 
+ out_unmark:
+ 	current->fs->in_exec = 0;
+ 	current->in_execve = 0;
+ 
+-#ifdef CONFIG_KSU_SUSFS
+-	if (unlikely(is_su_session))
+-		(void)ksu_handle_post_execveat_sucompat(&fd, &filename, &argv, &envp, &flags, &retval);
+-#endif // #ifdef CONFIG_KSU_SUSFS
+-
+ out_free:
+ 	free_bprm(bprm);
+ 	kfree(pathbuf);
+ 
+ out_files:
+diff --git a/fs/read_write.c b/fs/read_write.c
+--- a/fs/read_write.c
++++ b/fs/read_write.c
+@@ -584,11 +584,11 @@
+ 		file->f_pos = pos;
+ }
+ 
+ #ifdef CONFIG_KSU
+ extern struct static_key_true ksu_is_init_rc_hook_enabled;
+-extern __attribute__((cold)) int ksu_handle_sys_read(unsigned int fd);
++extern __attribute__((cold)) int ksu_handle_sys_read(unsigned int fd, char __user **buf_ptr, size_t *count_ptr);
+ #endif
+ SYSCALL_DEFINE3(read, unsigned int, fd, char __user *, buf, size_t, count)
+ {
+ 	struct fd f = fdget_pos(fd);
+ 	ssize_t ret = -EBADF;
+@@ -596,11 +596,11 @@
+ 	unsigned long read_time = jiffies;
+ #endif /*OPLUS_FEATURE_IOMONITOR*/
+ 	
+ #ifdef CONFIG_KSU
+ 	if (static_branch_unlikely(&ksu_is_init_rc_hook_enabled))
+-		ksu_handle_sys_read(fd);
++		ksu_handle_sys_read(fd, &buf, &count);
+ #endif
+ 	if (f.file) {
+ 		loff_t pos = file_pos_read(f.file);
+ 		ret = vfs_read(f.file, buf, count, &pos);
+ 		if (ret >= 0)
