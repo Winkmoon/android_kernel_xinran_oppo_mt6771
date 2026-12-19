@@ -61,41 +61,9 @@ static void init_project_version(void)
     char feature_node[64] = {0};
     struct device_node *np = NULL;
 
-    if (g_project || format)
+    /* Legacy boards have nProject/nPCBVersion, not the new CDT fields. */
+    if (g_project || format || !is_new_cdt())
         return;
-
-
-    if(is_new_cdt()){
-        if(oppo_info){
-            remove_proc_entry("oppoVersion/operatorName", NULL);
-            pr_err("remove proc operatorName\n");
-            remove_proc_entry("oppoVersion/modemType", NULL);
-            pr_err("remove proc modemType\n");
-            remove_proc_entry("oppoVersion/prjVersion", NULL);
-            pr_err("remove proc prjVersion\n");
-        }
-        if(oppo_info_temp){
-            remove_proc_entry("oplusVersion/operatorName", NULL);
-            pr_err("remove proc operatorName\n");
-            remove_proc_entry("oplusVersion/modemType", NULL);
-            pr_err("remove proc modemType\n");
-            remove_proc_entry("oplusVersion/prjVersion", NULL);
-            pr_err("remove proc prjVersion\n");
-        }
-    } else {
-        if(oppo_info){
-            remove_proc_entry("oppoVersion/RFType", NULL);
-            pr_err("remove proc RFType\n");
-            remove_proc_entry("oppoVersion/prjName", NULL);
-            pr_err("remove proc prjName\n");
-        }
-        if(oppo_info_temp){
-            remove_proc_entry("oplusVersion/RFType", NULL);
-            pr_err("remove proc RFType\n");
-            remove_proc_entry("oplusVersion/prjName", NULL);
-            pr_err("remove proc prjName\n");
-        }
-    }
 
     /*get project info from dts for MTK*/
     np = of_find_node_by_name(NULL, "oplus_project");
@@ -106,25 +74,25 @@ static void init_project_version(void)
         ret = of_property_read_u32(np,"nVersion", &(local_ProjectInfoCDT.Version));
         if(ret){
             pr_err("init_project_version_newcdt nVersion fail");
-            return;
+            goto out;
         }
 
         ret = of_property_read_u32(np,"nProject", &(local_ProjectInfoCDT.nDataBCDT.ProjectNo));
         if(ret){
             pr_err("init_project_version_newcdt nProject fail");
-            return;
+            goto out;
         }
 
         ret = of_property_read_u32(np,"nDtsi", &(local_ProjectInfoCDT.nDataBCDT.DtsiNo));
         if(ret){
             pr_err("init_project_version_newcdt nDtsi fail");
-            return;
+            goto out;
         }
 
         ret = of_property_read_u32(np,"nAudio", &(local_ProjectInfoCDT.nDataBCDT.AudioIdx));
         if(ret){
             pr_err("init_project_version_newcdt nAudio fail");
-            return ;
+            goto out;
         }
 
         ret = of_property_read_u32(np,"nRF", &(local_ProjectInfoCDT.nDataSCDT.RF));
@@ -145,20 +113,20 @@ static void init_project_version(void)
         ret = of_property_read_u32(np,"nPCB", &(local_ProjectInfoCDT.nDataSCDT.PCB));
         if(ret){
             pr_err("init_project_version_newcdt nPCB fail");
-            return ;
+            goto out;
         }
 
         //for eng version
         ret = of_property_read_u32(np,"eng_version", &(local_ProjectInfoCDT.nDataECDT.Version));
         if(ret){
             pr_err("init_project_version_newcdt eng_version fail");
-            return ;
+            goto out;
         }
 
         ret = of_property_read_u32(np,"is_confidential", &(local_ProjectInfoCDT.nDataECDT.Is_confidential));
         if(ret){
             pr_err("init_project_version_newcdt is_confidential fail");
-            return ;
+            goto out;
         }
 
 
@@ -196,8 +164,8 @@ static void init_project_version(void)
 
         pr_err("oppo project info loading finished\n");
     }
-
-
+out:
+    of_node_put(np);
 }
 
 static bool cdt_integrity = false;
@@ -244,6 +212,7 @@ unsigned int is_new_cdt(void)/*Q and R is new*/
     if (!np)
         return 0;
     ret = of_property_read_u32(np,"newcdt", &newcdt);
+    of_node_put(np);
     if(ret){
 //        pr_err("read newcdt fail\n");
 		return 0;
@@ -465,18 +434,14 @@ static void dump_project_test(struct seq_file *s)
 
 static void dump_oppo_feature(struct seq_file *s)
 {
-    seq_printf(s, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
-        g_project->nDataBCDT.Feature[0],
-        g_project->nDataBCDT.Feature[1],
-        g_project->nDataBCDT.Feature[2],
-        g_project->nDataBCDT.Feature[3],
-        g_project->nDataBCDT.Feature[4],
-        g_project->nDataBCDT.Feature[5],
-        g_project->nDataBCDT.Feature[6],
-        g_project->nDataBCDT.Feature[7],
-        g_project->nDataBCDT.Feature[8],
-        g_project->nDataBCDT.Feature[9]);
-    return;
+    int i;
+
+    /* Old CDT has no feature array. Keep the same CSV ABI as new CDT. */
+    init_project_version();
+    for (i = 0; i < FEATURE_COUNT; i++)
+        seq_printf(s, "%s%d", i ? "," : "",
+                   g_project ? g_project->nDataBCDT.Feature[i] : 0);
+    seq_putc(s, '\n');
 }
 
 static void dump_eng_version(struct seq_file *s)
@@ -653,6 +618,7 @@ static const struct file_operations project_info_fops = {
 static int __init oppo_project_init(void)
 {
     struct proc_dir_entry *p_entry;
+    bool new_cdt = is_new_cdt();
 
     oppo_info_temp = proc_mkdir("oplusVersion", NULL);
     oppo_info = proc_mkdir("oppoVersion", NULL);
@@ -660,11 +626,8 @@ static int __init oppo_project_init(void)
         goto error_init;
     }
 
-    p_entry = proc_create_data("prjName", S_IRUGO, oppo_info, &project_info_fops, UINT2Ptr(PROJECT_VERSION));
-    if (!p_entry)
-        goto error_init;
-
-    p_entry = proc_create_data("prjVersion", S_IRUGO, oppo_info, &project_info_fops, UINT2Ptr(PROJECT_VERSION));
+    p_entry = proc_create_data(new_cdt ? "prjName" : "prjVersion", S_IRUGO,
+                               oppo_info, &project_info_fops, UINT2Ptr(PROJECT_VERSION));
     if (!p_entry)
         goto error_init;
 
@@ -676,16 +639,14 @@ static int __init oppo_project_init(void)
     if (!p_entry)
         goto error_init;
 
-    p_entry = proc_create_data("RFType", S_IRUGO, oppo_info, &project_info_fops, UINT2Ptr(RF_INFO));
+    p_entry = proc_create_data(new_cdt ? "RFType" : "modemType", S_IRUGO,
+                               oppo_info, &project_info_fops,
+                               new_cdt ? UINT2Ptr(RF_INFO) : UINT2Ptr(MODEM_TYPE));
     if (!p_entry)
         goto error_init;
 
-    p_entry = proc_create_data("modemType", S_IRUGO, oppo_info, &project_info_fops, UINT2Ptr(MODEM_TYPE));
-    if (!p_entry)
-        goto error_init;
-
-    p_entry = proc_create_data("operatorName", S_IRUGO, oppo_info, &project_info_fops, UINT2Ptr(OPERATOR_NAME));
-    if (!p_entry)
+    if (!new_cdt && !proc_create_data("operatorName", S_IRUGO, oppo_info,
+                                     &project_info_fops, UINT2Ptr(OPERATOR_NAME)))
         goto error_init;
 
     p_entry = proc_create_data("secureType", S_IRUGO, oppo_info, &project_info_fops, UINT2Ptr(SECURE_TYPE));
@@ -727,11 +688,8 @@ static int __init oppo_project_init(void)
     /*update single or double cards*/
     //update_manifest(oppo_info);
 
-    p_entry = proc_create_data("prjName", S_IRUGO, oppo_info_temp, &project_info_fops, UINT2Ptr(PROJECT_VERSION));
-    if (!p_entry)
-        goto error_init;
-
-    p_entry = proc_create_data("prjVersion", S_IRUGO, oppo_info_temp, &project_info_fops, UINT2Ptr(PROJECT_VERSION));
+    p_entry = proc_create_data(new_cdt ? "prjName" : "prjVersion", S_IRUGO,
+                               oppo_info_temp, &project_info_fops, UINT2Ptr(PROJECT_VERSION));
     if (!p_entry)
         goto error_init;
 
@@ -743,16 +701,14 @@ static int __init oppo_project_init(void)
     if (!p_entry)
         goto error_init;
 
-    p_entry = proc_create_data("RFType", S_IRUGO, oppo_info_temp, &project_info_fops, UINT2Ptr(RF_INFO));
+    p_entry = proc_create_data(new_cdt ? "RFType" : "modemType", S_IRUGO,
+                               oppo_info_temp, &project_info_fops,
+                               new_cdt ? UINT2Ptr(RF_INFO) : UINT2Ptr(MODEM_TYPE));
     if (!p_entry)
         goto error_init;
 
-    p_entry = proc_create_data("modemType", S_IRUGO, oppo_info_temp, &project_info_fops, UINT2Ptr(MODEM_TYPE));
-    if (!p_entry)
-        goto error_init;
-
-    p_entry = proc_create_data("operatorName", S_IRUGO, oppo_info_temp, &project_info_fops, UINT2Ptr(OPERATOR_NAME));
-    if (!p_entry)
+    if (!new_cdt && !proc_create_data("operatorName", S_IRUGO, oppo_info_temp,
+                                     &project_info_fops, UINT2Ptr(OPERATOR_NAME)))
         goto error_init;
 
     p_entry = proc_create_data("secureType", S_IRUGO, oppo_info_temp, &project_info_fops, UINT2Ptr(SECURE_TYPE));

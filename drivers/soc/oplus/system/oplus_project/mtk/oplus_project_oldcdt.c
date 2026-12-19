@@ -77,28 +77,28 @@ static int init_project_version_oldcdt(void)
 	if(ret)
 	{
 		printk("init_project_version error2");
-		return -1;
+		goto out;
 	}
 
 	ret = of_property_read_u32(np,"nModem",&(projectInfo.nModem));
 	if(ret)
 	{
 		printk("init_project_version error3");
-		return -1;
+		goto out;
 	}
 
 	ret = of_property_read_u32(np,"nOperator",&(projectInfo.nOperator));
 	if(ret)
 	{
 		printk("init_project_version error4");
-		return -1;
+		goto out;
 	}
 
 	ret = of_property_read_u32(np,"nPCBVersion",&(projectInfo.nPCBVersion));
 	if(ret)
 	{
 		printk("init_project_version error5");
-		return -1;
+		goto out;
 	}
 
 	ret = of_property_read_u32(np,"nENGVersion",&(projectInfo.nENGVersion));
@@ -117,15 +117,17 @@ static int init_project_version_oldcdt(void)
 	format = &projectInfo;
 	printk("KE oldcdt Version Info :Project(%d) Modem(%d) Operator(%d) PCB(%d) ENGVersion(%d) Confidential(%d)\n",
 		format->nProject,format->nModem,format->nOperator,format->nPCBVersion, format->nENGVersion, format->isConfidential);
-
-	return 0;
+	ret = 0;
+out:
+	of_node_put(np);
+	return ret;
 }
 
-
+/* The common MTK driver owns both proc trees. Getters only load the data. */
 unsigned int get_project_oldcdt(void)
 {
 	if (format == NULL) {
-		oppo_project_init_oldcdt();
+		init_project_version_oldcdt();
 	}
 	if(format)
 		return format->nProject;
@@ -143,7 +145,7 @@ unsigned int is_project_oldcdt(int project )
 unsigned int get_PCB_Version_oldcdt(void)
 {
 	if (format == NULL) {
-		oppo_project_init_oldcdt();
+		init_project_version_oldcdt();
 	}
 	if(format)
 		return format->nPCBVersion;
@@ -153,7 +155,7 @@ unsigned int get_PCB_Version_oldcdt(void)
 unsigned int get_Modem_Version_oldcdt(void)
 {
 	if (format == NULL) {
-		oppo_project_init_oldcdt();
+		init_project_version_oldcdt();
 	}
 	if(format)
 		return format->nModem;
@@ -163,7 +165,7 @@ unsigned int get_Modem_Version_oldcdt(void)
 unsigned int get_Operator_Version_oldcdt(void)
 {
 	if (format == NULL) {
-		oppo_project_init_oldcdt();
+		init_project_version_oldcdt();
 	}
 	if(format)
 		return format->nOperator;
@@ -173,7 +175,7 @@ unsigned int get_Operator_Version_oldcdt(void)
 unsigned int get_eng_version_oldcdt(void)
 {
 	if (format == NULL) {
-		oppo_project_init_oldcdt();
+		init_project_version_oldcdt();
 	}
 	if(format)
 		return format->nENGVersion;
@@ -188,7 +190,7 @@ bool oppo_daily_build_oldcdt(void)
 int is_confidential_oldcdt(void)
 {
 	if (format == NULL) {
-		oppo_project_init_oldcdt();
+		init_project_version_oldcdt();
 	}
 	if(format)
 		return format->isConfidential;
