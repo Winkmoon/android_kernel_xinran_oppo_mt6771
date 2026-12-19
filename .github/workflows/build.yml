@@ -4,7 +4,7 @@ env:
   KERNEL_VERSION: '4.14'
   KERNEL_NAME: 'ran'
   # Immutable revision of the patch branch; update deliberately with new patches.
-  BAKASU_PATCH_REF: '606d4a270c77796aca0b8cb233b4e550e482c221'
+  BAKASU_PATCH_REF: '1075a482451abdd23c0d1f6b56fd4b4cca009ad2'
   BAKASU_ENABLED: ${{ inputs.integrate_bakasu }}
   INTEGRATION_VARIANT: ${{ inputs.integrate_bakasu && 'bakasu' || 'plain' }}
 on:
@@ -262,7 +262,19 @@ jobs:
           printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
           printf 'BakaSU main: %s\n' "$sha" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: BakaSU 3 - 应用 SUSFS 补丁
+      - name: BakaSU 3 - 修复 uid_policy 的 EPOLL 头文件兼容性
+        if: ${{ inputs.integrate_bakasu }}
+        run: |
+          set -euo pipefail
+          cd kernel_workspace/common
+          patch_file="$GITHUB_WORKSPACE/kernel_patches/${{ steps.bakasu-patch.outputs.dir }}/uid-policy-epoll-fix.patch"
+          git apply --check "$patch_file"
+          git apply "$patch_file"
+          # 4.14 的 poll.h 不会间接包含 eventpoll.h，而 BakaSU 新的 uid_policy.c
+          # 使用了 EPOLLIN/EPOLLRDNORM；显式引入该头文件，与 event_queue.c 保持一致。
+          grep -q '^#include <linux/eventpoll.h>$' drivers/kernelsu/policy/uid_policy.c
+
+      - name: BakaSU 4 - 应用 SUSFS 补丁
         if: ${{ inputs.integrate_bakasu }}
         run: |
           set -euo pipefail
@@ -274,7 +286,7 @@ jobs:
           test -s include/linux/susfs.h
           test -s include/linux/susfs_def.h
 
-      - name: BakaSU 4 - 应用 SELinux 符号补丁
+      - name: BakaSU 5 - 应用 SELinux 符号补丁
         if: ${{ inputs.integrate_bakasu }}
         run: |
           set -euo pipefail
@@ -283,7 +295,7 @@ jobs:
           git apply --check "$patch_file"
           git apply "$patch_file"
 
-      - name: BakaSU 5 - 执行 SUSFS inline hook
+      - name: BakaSU 6 - 执行 SUSFS inline hook
         if: ${{ inputs.integrate_bakasu }}
         run: |
           set -euo pipefail
