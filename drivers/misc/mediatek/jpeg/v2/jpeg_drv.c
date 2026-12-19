@@ -27,6 +27,7 @@
 #include <linux/device.h>
 #include <linux/fs.h>
 #include <linux/interrupt.h>
+#include <linux/irq.h>
 #include <linux/wait.h>
 #include <linux/spinlock.h>
 #include <linux/param.h>
@@ -906,6 +907,9 @@ static void jpeg_drv_dec_deinit(void)
 static int jpeg_drv_enc_init(void)
 {
 	int retValue;
+
+	/* Serialize ownership changes with the matching clock and IRQ changes. */
+	mutex_lock(&jpeg_enc_power_lock);
 	spin_lock(&jpeg_enc_lock);
 	if (enc_status != 0) {
 		JPEG_WRN("%s HW is busy\n", __func__);
@@ -917,7 +921,6 @@ static int jpeg_drv_enc_init(void)
 	}
 	spin_unlock(&jpeg_enc_lock);
 
-	mutex_lock(&jpeg_enc_power_lock);
 	if (retValue == 0) {
 		jpeg_drv_enc_power_on();
 		jpeg_drv_enc_verify_state_and_reset();
@@ -928,17 +931,17 @@ static int jpeg_drv_enc_init(void)
 
 static void jpeg_drv_enc_deinit(void)
 {
+	mutex_lock(&jpeg_enc_power_lock);
 	if (enc_status != 0) {
 		spin_lock(&jpeg_enc_lock);
 		enc_status = 0;
 		enc_ready = 0;
 		spin_unlock(&jpeg_enc_lock);
 
-		mutex_lock(&jpeg_enc_power_lock);
 		jpeg_drv_enc_reset();
 		jpeg_drv_enc_power_off();
-		mutex_unlock(&jpeg_enc_power_lock);
 	}
+	mutex_unlock(&jpeg_enc_power_lock);
 }
 #endif
 
@@ -2293,8 +2296,47 @@ const int jpeg_dev_get_hybrid_decoder_id(unsigned int pa)
 }
 #endif
 
+#ifdef JPEG_ENC_DRIVER
+static int jpeg_enc_setup_irq(struct platform_device *pdev)
+{
+#ifdef CONFIG_OF
+	int irq = platform_get_irq(pdev, 0);
+#else
+	int irq = JPGENC_IRQ_BIT_ID;
+#endif
+#if !defined(CONFIG_MTK_SEC_JPEG_SUPPORT) && !defined(FPGA_VERSION)
+	int ret;
+#endif
+
+	if (irq <= 0)
+		return irq ? irq : -ENXIO;
+
+#if !defined(CONFIG_MTK_SEC_JPEG_SUPPORT) && !defined(FPGA_VERSION)
+	init_waitqueue_head(&enc_wait_queue);
+	/*
+	 * The encoder is clock-gated at probe. Leave its dedicated IRQ
+	 * disabled until jpeg_drv_enc_power_on() enables the clocks.
+	 * This 4.14 tree has IRQ_NOAUTOEN rather than IRQF_NO_AUTOEN.
+	 */
+	irq_set_status_flags(irq, IRQ_NOAUTOEN);
+	ret = devm_request_irq(&pdev->dev, irq, jpeg_drv_enc_isr,
+			       IRQF_TRIGGER_LOW, "jpeg_enc_driver", NULL);
+	irq_clear_status_flags(irq, IRQ_NOAUTOEN);
+	if (ret) {
+		dev_err(&pdev->dev, "cannot request JPEG encoder IRQ %d: %d\n",
+			irq, ret);
+		return ret;
+	}
+#endif
+	return irq;
+}
+#endif
+
 static int jpeg_probe(struct platform_device *pdev)
 {
+#ifdef JPEG_ENC_DRIVER
+	int enc_irq;
+#endif
 #ifdef CONFIG_OF
 	int new_count;
 	struct JpegDeviceStruct *jpegDev;
@@ -2306,7 +2348,20 @@ static int jpeg_probe(struct platform_device *pdev)
 #ifdef JPEG_HYBRID_DEC_DRIVER
 	int i;
 #endif
+#endif
 
+#ifdef JPEG_ENC_DRIVER
+	/* Fail before publishing the userspace interface or adding QoS. */
+	spin_lock_init(&jpeg_enc_lock);
+	enc_status = 0;
+	enc_ready = 0;
+	_jpeg_enc_int_status = 0;
+	enc_irq = jpeg_enc_setup_irq(pdev);
+	if (enc_irq < 0)
+		return enc_irq;
+#endif
+
+#ifdef CONFIG_OF
 	new_count = nrJpegDevs + 1;
 	tmpPtr = krealloc(gJpegqDevs,
 		 sizeof(struct JpegDeviceStruct) * new_count,
@@ -2324,7 +2379,7 @@ static int jpeg_probe(struct platform_device *pdev)
 	node = pdev->dev.of_node;
 #ifdef JPEG_ENC_DRIVER
 	jpegDev->encRegBaseVA = (unsigned long)of_iomap(node, 0);
-	jpegDev->encIrqId = irq_of_parse_and_map(node, 0);
+	jpegDev->encIrqId = enc_irq;
 	#ifdef CONFIG_MTK_CLKMGR
 	#else
 		#ifdef JPEG_PM_DOMAIN_ENABLE
@@ -2451,7 +2506,9 @@ static int jpeg_probe(struct platform_device *pdev)
 #else
 	gJpegqDev.encRegBaseVA = (0L | 0xF7003000);
 	gJpegqDev.decRegBaseVA = (0L | 0xF7004000);
-	gJpegqDev.encIrqId = JPGENC_IRQ_BIT_ID;
+#ifdef JPEG_ENC_DRIVER
+	gJpegqDev.encIrqId = enc_irq;
+#endif
 	gJpegqDev.decIrqId = JPGDEC_IRQ_BIT_ID;
 
 	gJpegqDev.pDev = &pdev->dev;
@@ -2484,13 +2541,6 @@ static int jpeg_probe(struct platform_device *pdev)
 	proc_create("mtk_jpeg", 0x644, NULL, &jpeg_fops);
 #endif
 }
-#ifdef JPEG_ENC_DRIVER
-	spin_lock_init(&jpeg_enc_lock);
-
-	/* initial codec, register codec ISR */
-	enc_status = 0;
-	_jpeg_enc_int_status = 0;
-#endif
 #ifdef JPEG_DEC_DRIVER
 	spin_lock_init(&jpeg_dec_lock);
 
@@ -2503,18 +2553,6 @@ static int jpeg_probe(struct platform_device *pdev)
 #ifndef FPGA_VERSION
 	#ifdef JPEG_DEC_DRIVER
 		init_waitqueue_head(&dec_wait_queue);
-	#endif
-    #ifdef JPEG_ENC_DRIVER
-	init_waitqueue_head(&enc_wait_queue);
-
-	/* mt6575_irq_unmask(MT6575_JPEG_CODEC_IRQ_ID); */
-	JPEG_MSG("request JPEG Encoder IRQ\n");
-	if (request_irq(gJpegqDev.encIrqId,
-		 jpeg_drv_enc_isr, IRQF_TRIGGER_LOW,
-		 "jpeg_enc_driver", NULL))
-		JPEG_ERR("JPEG ENC Driver request irq failed\n");
-    #endif
-	#ifdef JPEG_DEC_DRIVER
 		enable_irq(gJpegqDev.decIrqId);
 		JPEG_MSG("request JPEG Decoder IRQ\n");
 		if (request_irq(gJpegqDev.decIrqId,
@@ -2551,9 +2589,6 @@ static int jpeg_remove(struct platform_device *pdev)
 	/* unregister_chrdev(JPEGDEC_MAJOR, JPEGDEC_DEVNAME); */
 #ifndef CONFIG_MTK_SEC_JPEG_SUPPORT
 #ifndef FPGA_VERSION
-	#ifdef JPEG_ENC_DRIVER
-	free_irq(gJpegqDev.encIrqId, NULL);
-	#endif
 	#ifdef JPEG_DEC_DRIVER
 	free_irq(gJpegqDev.decIrqId, NULL);
 	#endif
