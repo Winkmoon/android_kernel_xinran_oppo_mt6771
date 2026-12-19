@@ -1,20 +1,21 @@
 # BakaSU / SUSFS patches for Linux 4.14
 
-This branch stores the three original files supplied for the MT6771 kernel CI. They are preserved byte for byte. The build workflow lives on `android11` and checks out a fixed commit from this branch; updating this branch alone does not silently change builds.
+This branch stores the three original files supplied for the MT6771 kernel CI, preserved byte for byte, plus compatibility patches maintained here. The build workflows on `android10` and `android11` check out a fixed commit from this branch; updating this branch alone does not silently change builds.
 
-Enable `integrate_bakasu` when dispatching that workflow. The default is false. The integration sequence is:
+Enable `integrate_bakasu` when dispatching either workflow. The default is false. The integration sequence is:
 
 1. Append the requested KernelSU/SUSFS/KALLSYMS configuration block to `arch/arm64/configs/oppo6771_defconfig`.
-2. Run the BakaSU `main` setup script in the kernel source root.
-3. Apply `bakasu/4.14/susfs_patch_to_4.14.patch`.
-4. Apply `bakasu/4.14/selinux_static_export.patch`.
-5. Run `bakasu/4.14/susfs_inline_hook_patches.sh` in the kernel source root, then apply the separate `bakasu/4.14/inline-hook-4.14-fix.patch` before verifying the result.
+2. Run the BakaSU setup script in the kernel source root (`android10` checks out the pinned revision; `android11` follows `main`).
+3. Apply `bakasu/<set>/uid-policy-epoll-fix.patch` (see UID policy compatibility below). `<set>` is `5.10bpf` only for source branch `5.10bpf`, otherwise `4.14`.
+4. Apply `bakasu/<set>/susfs_patch_to_<set>.patch`.
+5. Apply `bakasu/<set>/selinux_static_export.patch`.
+6. Run `bakasu/<set>/susfs_inline_hook_patches.sh` in the kernel source root, then apply the separate `bakasu/<set>/inline-hook-<set>-fix.patch` before verifying the result.
 
-The supplemental patch corrects two observed mismatches between the supplied hook script, this 4.14 tree, and current BakaSU main: it moves the post-exec hook onto the successful exec path before `filename` is released, and passes the three arguments expected by `ksu_handle_sys_read`. It runs only after the original script and does not modify any of the three supplied files. CI checks patch applicability before applying it. It is a source correction, not evidence of device runtime validation.
+The inline-hook supplement corrects two observed mismatches between the supplied hook script, this 4.14 tree, and current BakaSU main: it moves the post-exec hook onto the successful exec path before `filename` is released, and passes the three arguments expected by `ksu_handle_sys_read`. It runs only after the original script and does not modify any of the three supplied files. CI checks patch applicability before applying it. It is a source correction, not evidence of device runtime validation.
 
 The SUSFS patch includes `fs/susfs.c`, `include/linux/susfs.h`, and `include/linux/susfs_def.h` and reports SUSFS v2.4.0. The hook script declares support for SUSFS 2.3.00 onwards. The SELinux patch removes `static` from specified definitions; it does not add `EXPORT_SYMBOL` declarations for arbitrary external modules.
 
-BakaSU is intentionally selected from `main` as requested. CI records the actual BakaSU commit and the patch commit in build metadata. These inputs must be revalidated when upstream changes. Applying patches successfully does not establish build success or device compatibility.
+`android10` pins BakaSU to the validated revision `07ca95c7633ef9eacdad4690c25487610b5720ef`; `android11` intentionally follows `main`. Both currently resolve to that same commit. CI records the actual BakaSU commit and the patch commit in build metadata. These inputs must be revalidated when upstream changes. Applying patches successfully does not establish build success or device compatibility.
 
 | Original file | Bytes | SHA-256 |
 | --- | ---: | --- |
@@ -40,3 +41,13 @@ Adaptation notes:
 | `selinux_static_export.patch` | 3259 | `66d9f5fa2103977e0651b0c32972d7b891c3a4a60aff576de181c0a31420b514` |
 | `susfs_inline_hook_patches.sh` | 24509 | `9afa89ee6474b80e2615096b926c1d8eef1cb7585f74130a375fbe6cf63d00f2` |
 | `inline-hook-5.10bpf-fix.patch` | 1775 | `d5c2d47cfc1ce35003b0400bb1c22efeec9135457052bb4714116620b8a6d687` |
+
+## UID policy EPOLL compatibility
+
+BakaSU commit `3282133d3668075cbdbdc07635af4287a28cf51d` ("kernel: Add UID policy snapshots and change notifications") added `KernelSU/kernel/policy/uid_policy.c`. It uses `EPOLLIN` and `EPOLLRDNORM` after including only `<linux/poll.h>`. Mainline Linux 5.10's `poll.h` includes `<uapi/linux/eventpoll.h>`, but the older `poll.h` in the 4.14-based `android10`, `android11`, and `5.10bpf` trees does not, so compilation fails with four `use of undeclared identifier` errors. BakaSU's existing fallback in `kernel_compat.h` only covers kernels older than 4.12.
+
+`uid-policy-epoll-fix.patch` adds `#include <linux/eventpoll.h>` to `KernelSU/kernel/policy/uid_policy.c` after `<linux/fs.h>`, matching the include order BakaSU's own `infra/event_queue.c` already uses. CI applies it after BakaSU setup and before the SUSFS/SELinux/inline-hook patches. It is independent of the kernel-side SUSFS adaptation, so `bakasu/4.14/` and `bakasu/5.10bpf/` carry byte-for-byte identical copies. Both patch sets otherwise keep their existing branch-specific logic: `bakasu/5.10bpf/` is selected only for the `5.10bpf` source branch, while every other branch uses `bakasu/4.14/`.
+
+| File | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `uid-policy-epoll-fix.patch` (both directories) | 364 | `c72e31e245a00b12e0e74e6a6bd47d717255dfbf814fc992f06636634bf8b069` |

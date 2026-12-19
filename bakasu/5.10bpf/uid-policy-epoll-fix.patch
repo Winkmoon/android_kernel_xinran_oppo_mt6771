@@ -1,0 +1,11 @@
+diff --git a/KernelSU/kernel/policy/uid_policy.c b/KernelSU/kernel/policy/uid_policy.c
+--- a/KernelSU/kernel/policy/uid_policy.c
++++ b/KernelSU/kernel/policy/uid_policy.c
+@@ -3,6 +3,7 @@
+ #include <linux/err.h>
+ #include <linux/file.h>
+ #include <linux/fs.h>
++#include <linux/eventpoll.h>
+ #include <linux/limits.h>
+ #include <linux/mm.h>
+ #include <linux/poll.h>
