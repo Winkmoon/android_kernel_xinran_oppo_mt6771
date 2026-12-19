@@ -33,6 +33,7 @@
 #include <net/tcp_states.h>
 #include <linux/workqueue.h>
 #include <linux/netlink.h>
+#include <net/netlink.h>
 #include <net/sch_generic.h>
 #include <net/pkt_sched.h>
 #include <net/netfilter/nf_queue.h>
@@ -352,7 +353,10 @@ enum {
 	SLA_NOTIFY_PID = 0x12,
 	SLA_ENABLE = 0x13,
 	SLA_DISABLE = 0x14,
-	SLA_IFACE_CHANGED = 0x15,
+	SLA_IFACE_CHANGED = 0x15, /* Wi-Fi up on the single-WLAN ABI */
+	SLA_LEGACY_CELL_UP = 0x16,
+	SLA_LEGACY_WIFI_DOWN = 0x17,
+	SLA_LEGACY_CELL_DOWN = 0x18,
 	SLA_NOTIFY_APP_UID = 0x1A,
 	SLA_NOTIFY_GAME_RTT = 0x1B,
 	SLA_NOTIFY_WHITE_LIST_APP = 0x1C,
@@ -515,6 +519,8 @@ static struct work_struct oplus_sla_work;
 static struct workqueue_struct *workqueue_sla;
 
 static DEFINE_MUTEX(sla_netlink_mutex);
+/* The switch-state payload identifies the ABI. Held under sla_netlink_mutex. */
+static bool sla_single_wlan;
 static struct ctl_table_header *oplus_sla_table_hrd;
 
 /*we statistic rtt when tcp state is TCP_ESTABLISHED,for somtimes(when the network has qos to let syn pass first)
@@ -941,9 +947,15 @@ static void send_enable_to_framework(int enable_mode, int active_type)
 
 static int enable_oplus_sla_module(struct nlmsghdr *nlh)
 {
-	int *data = (int *)NLMSG_DATA(nlh);
-	int enable_type = data[0];
+	int enable_type;
 	struct timeval tv;
+
+	if (!nlmsg_len(nlh) && sla_single_wlan)
+		enable_type = SLA_MODE_WIFI_CELL;
+	else if (nlmsg_len(nlh) >= sizeof(enable_type))
+		enable_type = *(int *)nlmsg_data(nlh);
+	else
+		return -EINVAL;
 
 	sla_write_lock();
 
@@ -4586,7 +4598,16 @@ static int oplus_sla_set_debug(struct nlmsghdr *nlh)
 
 static int oplus_sla_set_default_network(struct nlmsghdr *nlh)
 {
-	oplus_sla_def_net = *(u32 *)NLMSG_DATA(nlh);
+	u32 network;
+
+	if (nlmsg_len(nlh) < sizeof(network))
+		return -EINVAL;
+	network = *(u32 *)nlmsg_data(nlh);
+	if (sla_single_wlan && network == 1)
+		network = CELL_INDEX;
+	if (network >= IFACE_NUM)
+		return -EINVAL;
+	oplus_sla_def_net = network;
 	printk("oplus_sla_netlink:set default network = %d\n", oplus_sla_def_net);
 
 	/* reset game udp rx data */
@@ -4617,10 +4638,14 @@ static void oplus_sla_send_syn_retran_info(void)
 
 static int disable_oplus_sla_module(struct nlmsghdr *nlh)
 {
-	int disable_type = 0;
+	int disable_type;
 
-	int *data = (int *)NLMSG_DATA(nlh);
-	disable_type = data[0];
+	if (!nlmsg_len(nlh) && sla_single_wlan)
+		disable_type = SLA_MODE_WIFI_CELL;
+	else if (nlmsg_len(nlh) >= sizeof(disable_type))
+		disable_type = *(int *)nlmsg_data(nlh);
+	else
+		return -EINVAL;
 	printk("oplus_sla_netlink: type[%d] disable,oplus_sla_enable[%d],work_mode[%d]\n",
 	       disable_type, oplus_sla_enable, sla_work_mode);
 
@@ -4660,18 +4685,38 @@ static int disable_oplus_sla_module(struct nlmsghdr *nlh)
 
 static int oplus_sla_iface_changed(struct nlmsghdr *nlh)
 {
-	int index = -1;
-	int up = 0;
-	char *p;
+	const int *data = nlmsg_data(nlh);
+	const char *p = (const char *)data;
+	int index, up, len = nlmsg_len(nlh);
+	char name[IFACE_LEN] = { 0 };
+	size_t name_len;
 	struct oplus_dev_info *node = NULL;
 	u32 mark = 0x0;
 
-	int *data = (int *)NLMSG_DATA(nlh);
-	index = data[0];
-	up = data[1];
-	p = (char *)(data + 2);
-	printk("oplus_sla_netlink:oplus_sla_iface_changed index:%d, up:%d, ifname:%s\n",
-	       index, up, p);
+	if (sla_single_wlan) {
+		/* ColorOS 7.1 netd sends just the interface name, e.g. wlan0. */
+		index = (nlh->nlmsg_type == SLA_IFACE_CHANGED ||
+			 nlh->nlmsg_type == SLA_LEGACY_WIFI_DOWN) ? MAIN_WLAN : CELL_INDEX;
+		up = nlh->nlmsg_type == SLA_IFACE_CHANGED ||
+		     nlh->nlmsg_type == SLA_LEGACY_CELL_UP;
+	} else {
+		if (nlh->nlmsg_type != SLA_IFACE_CHANGED || len < 2 * sizeof(*data))
+			return -EINVAL;
+		index = data[0];
+		up = data[1];
+		p = (const char *)(data + 2);
+		len -= 2 * sizeof(*data);
+	}
+	if (up) {
+		name_len = strnlen(p, min_t(size_t, len, sizeof(name)));
+		if (!name_len || name_len == sizeof(name))
+			return -EINVAL;
+		memcpy(name, p, name_len);
+		if (!dev_valid_name(name))
+			return -EINVAL;
+	}
+	pr_info("oplus_sla_netlink: iface index:%d, up:%d, ifname:%s\n",
+		index, up, name);
 
 	if (index >= 0 && index < IFACE_NUM) {
 		struct timeval tv;
@@ -4705,14 +4750,10 @@ static int oplus_sla_iface_changed(struct nlmsghdr *nlh)
 				oplus_sla_info[CELL_INDEX].wlan_score = WLAN_SCORE_GOOD;
 			}
 
-			if (p) {
-				node = &oplus_sla_info[index];
-				node->mark = mark;
-				node->minute_speed = MINUTE_LITTE_RATE;
-				memcpy(node->dev_name, p, IFACE_LEN);
-				printk("oplus_sla_netlink:ifname = %s,ifup = %d\n", node->dev_name,
-				       node->if_up);
-			}
+			node = &oplus_sla_info[index];
+			node->mark = mark;
+			node->minute_speed = MINUTE_LITTE_RATE;
+			memcpy(node->dev_name, name, sizeof(node->dev_name));
 
 			sla_write_unlock();
 
@@ -4734,6 +4775,8 @@ static int oplus_sla_iface_changed(struct nlmsghdr *nlh)
 			memset(&oplus_sla_info[index], 0x0, sizeof(struct oplus_dev_info));
 			sla_write_unlock();
 		}
+	} else {
+		return -EINVAL;
 	}
 
 	return 0;
@@ -4808,13 +4851,20 @@ static void set_weight_state_by_score(int index, int score)
 
 static int oplus_sla_set_wifi_score(struct nlmsghdr *nlh)
 {
-	int *data = (int *)NLMSG_DATA(nlh);
+	const int *data = nlmsg_data(nlh);
+	int index, score;
 
-	if (NULL != data &&
-			data[0] >= 0 && data[0] < IFACE_NUM) {
-		int index = data[0];
-		int score = data[1];
+	if (nlmsg_len(nlh) == sizeof(*data)) {
+		index = MAIN_WLAN;
+		score = data[0];
+	} else if (nlmsg_len(nlh) >= 2 * sizeof(*data)) {
+		index = data[0];
+		score = data[1];
+	} else {
+		return -EINVAL;
+	}
 
+	if (index >= 0 && index < IFACE_NUM) {
 		set_weight_state_by_score(index, score);
 
 		oplus_sla_info[index].wlan_score = score;
@@ -4842,7 +4892,7 @@ static int oplus_sla_set_wifi_score(struct nlmsghdr *nlh)
 		}
 
 	} else {
-		printk("oplus_sla_netlink:oplus_sla_set_wifi_score invalid message!\n");
+		return -EINVAL;
 	}
 
 	return 0;
@@ -4900,7 +4950,12 @@ static int oplus_sla_set_game_rtt_detecting(struct nlmsghdr *nlh)
 
 static int oplus_sla_set_switch_state(struct nlmsghdr *nlh)
 {
-	u32 *data = (u32 *)NLMSG_DATA(nlh);
+	const u32 *data = nlmsg_data(nlh);
+	int len = nlmsg_len(nlh);
+
+	if (len != sizeof(*data) && len < 2 * sizeof(*data))
+		return -EINVAL;
+	sla_single_wlan = len == sizeof(*data);
 
 	if (data[0]) {
 		sla_switch_enable = true;
@@ -4909,7 +4964,7 @@ static int oplus_sla_set_switch_state(struct nlmsghdr *nlh)
 		sla_switch_enable = false;
 	}
 
-	if (data[1]) {
+	if (!sla_single_wlan && data[1]) {
 		dual_wifi_switch_enable = true;
 
 		if (SLA_MODE_INIT == sla_work_mode) {
@@ -4960,39 +5015,35 @@ static int oplus_sla_set_show_dialog_state(struct nlmsghdr *nlh)
 
 static int oplus_sla_set_params(struct nlmsghdr *nlh)
 {
-	u32 *params = (u32 *)NLMSG_DATA(nlh);
-	u32 count = params[0];
-	params++;
+	const u32 *params = nlmsg_data(nlh);
+	u32 count;
 
+	if (nlmsg_len(nlh) < sizeof(*params))
+		return -EINVAL;
+	count = *params++;
+	if ((count != 9 && count != 14) ||
+	    nlmsg_len(nlh) < (count + 1) * sizeof(*params))
+		return -EINVAL;
+
+	/* The first nine settings are shared with the single-WLAN ABI. */
+	rom_update_info.sla_speed = params[0];
+	rom_update_info.cell_speed = params[1];
+	rom_update_info.wlan_speed = params[2];
+	rom_update_info.wlan_little_score_speed = params[3];
+	rom_update_info.sla_rtt = params[4];
+	rom_update_info.wzry_rtt = params[5];
+	rom_update_info.cjzc_rtt = params[6];
+	rom_update_info.wlan_bad_score = params[7];
+	rom_update_info.wlan_good_score = params[8];
 	if (count == 14) {
-		rom_update_info.sla_speed = params[0];
-		rom_update_info.cell_speed = params[1];
-		rom_update_info.wlan_speed = params[2];
-		rom_update_info.wlan_little_score_speed = params[3];
-		rom_update_info.sla_rtt = params[4];
-		rom_update_info.wzry_rtt = params[5];
-		rom_update_info.cjzc_rtt = params[6];
-		rom_update_info.wlan_bad_score = params[7];
-		rom_update_info.wlan_good_score = params[8];
 		rom_update_info.second_wlan_speed = params[9];
 		rom_update_info.dual_wlan_download_speed = params[10];
 		rom_update_info.dual_wifi_rtt = params[11];
 		rom_update_info.dual_wlan_bad_score = params[12];
-		//Add for game latency
 		rom_update_info.game_latency = params[13];
-		//end
-		printk("oplus_sla_netlink:set params count=%u params[0] = %u,params[1] = %u,"
-		       "params[2] = %u,params[3] = %u,params[4] = %u,params[5] = %u,params[6] = %u,"
-		       "params[7] = %u,params[8] = %u,params[9] = %u,params[10] = %u,params[11] = %u,params[12] = %u,"
-		       "params[13] = %u/n",
-		       count, params[0], params[1], params[2], params[3], params[4], params[5],
-		       params[6], params[7], params[8], params[9], params[10], params[11], params[12], params[13]);
-
-	} else {
-		printk("oplus_sla_netlink:set params invalid param count:%d", count);
 	}
-
-	return	0;
+	pr_info("oplus_sla_netlink: set params count=%u\n", count);
+	return 0;
 }
 
 static int oplus_sla_set_game_start_state(struct nlmsghdr *nlh)
@@ -5228,6 +5279,9 @@ static int sla_netlink_rcv_msg(struct sk_buff *skb, struct nlmsghdr *nlh,
 		break;
 
 	case SLA_IFACE_CHANGED:
+	case SLA_LEGACY_CELL_UP:
+	case SLA_LEGACY_WIFI_DOWN:
+	case SLA_LEGACY_CELL_DOWN:
 		ret = oplus_sla_iface_changed(nlh);
 		break;
 
@@ -5286,11 +5340,11 @@ static int sla_netlink_rcv_msg(struct sk_buff *skb, struct nlmsghdr *nlh,
 		break;
 
 	case SLA_NOTIFY_DEFAULT_NETWORK:
-		oplus_sla_set_default_network(nlh);
+		ret = oplus_sla_set_default_network(nlh);
 		break;
 
 	case SLA_NOTIFY_PARAMS:
-		oplus_sla_set_params(nlh);
+		ret = oplus_sla_set_params(nlh);
 		break;
 
 	case SLA_NOTIFY_GAME_STATE:
