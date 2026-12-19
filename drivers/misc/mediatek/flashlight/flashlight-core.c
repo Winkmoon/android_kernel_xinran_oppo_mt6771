@@ -52,10 +52,9 @@
 #include<linux/proc_fs.h>
 #include <linux/regulator/consumer.h>
 
-#include <linux/gpio.h>
-#include <linux/of_gpio.h>
+#include <linux/gpio/consumer.h>
 
-int pin_gpio_strobe = 0;
+static struct gpio_desc *strobe_gpio;
 #endif /* OPLUS_PLATFORM_MT6771 */
 
 /******************************************************************************
@@ -162,11 +161,21 @@ static int fl_enable(struct flashlight_dev *fdev, int enable)
 		return 0;
 	}
 
+#ifdef OPLUS_PLATFORM_MT6771
+	/* Follow the effective state after power throttling, not the raw ioctl. */
+	if (strobe_gpio)
+		gpiod_set_value_cansleep(strobe_gpio, enable);
+#endif
+
 	/* ioctl */
 	fl_dev_arg.channel = fdev->dev_id.channel;
 	fl_dev_arg.arg = enable;
 	if (fdev->ops->flashlight_ioctl(FLASH_IOC_SET_ONOFF,
 				(unsigned long)&fl_dev_arg)) {
+#ifdef OPLUS_PLATFORM_MT6771
+		if (strobe_gpio && enable)
+			gpiod_set_value_cansleep(strobe_gpio, 0);
+#endif
 		pr_err("Failed to set on/off\n");
 		return -EFAULT;
 	}
@@ -1116,12 +1125,6 @@ static long _flashlight_ioctl(
 		pr_debug("FLASH_IOC_SET_ONOFF(%d,%d,%d): %d\n",
 				type, ct, part, fl_arg.arg);
 		mutex_lock(&fl_mutex);
-		#ifdef OPLUS_PLATFORM_MT6771
-		if (!(is_project(19531) || is_project(19151) || is_project(19350))) {
-			gpio_set_value(pin_gpio_strobe,fl_arg.arg);
-			pr_err("FLASH_IOC_SET_ONOFF after set gpio to %d",fl_arg.arg);
-		}
-		#endif /* OPLUS_PLATFORM_MT6771 */
 		ret = fl_enable(fdev, fl_arg.arg);
 		mutex_unlock(&fl_mutex);
 		break;
@@ -2012,8 +2015,59 @@ static int fl_uninit(void)
 	return 0;
 }
 
+#ifdef OPLUS_PLATFORM_MT6771
+static void flashlight_put_strobe(void *data)
+{
+	mutex_lock(&fl_mutex);
+	if (strobe_gpio == data) {
+		gpiod_set_value_cansleep(strobe_gpio, 0);
+		strobe_gpio = NULL;
+	}
+	mutex_unlock(&fl_mutex);
+	gpiod_put(data);
+}
+
+static int flashlight_get_strobe(struct device *dev)
+{
+	struct gpio_desc *gpio;
+	int ret;
+
+	/* R15 controls the flash over I2C and has no external strobe pin. */
+	if (!dev->of_node || is_project(19531) || is_project(19151) ||
+	    is_project(19350))
+		return 0;
+
+	/* The vendor binding uses the literal name gpio_strob, not *-gpios. */
+	gpio = fwnode_get_named_gpiod(of_fwnode_handle(dev->of_node),
+				     "gpio_strob", 0, GPIOD_OUT_LOW,
+				     "flashlight-strobe");
+	if (IS_ERR(gpio)) {
+		ret = PTR_ERR(gpio);
+		if (ret == -EPROBE_DEFER)
+			return ret;
+		if (ret != -ENOENT)
+			dev_warn(dev, "optional strobe GPIO unavailable: %d\n", ret);
+		return 0;
+	}
+
+	ret = devm_add_action_or_reset(dev, flashlight_put_strobe, gpio);
+	if (ret)
+		return ret;
+	mutex_lock(&fl_mutex);
+	strobe_gpio = gpio;
+	mutex_unlock(&fl_mutex);
+	return 0;
+}
+#endif
+
 static int flashlight_probe(struct platform_device *dev)
 {
+#ifdef OPLUS_PLATFORM_MT6771
+	int ret = flashlight_get_strobe(&dev->dev);
+
+	if (ret)
+		return ret;
+#endif
 	pr_debug("Probe start\n");
 
 	/* allocate char device number */
@@ -2208,9 +2262,6 @@ static struct platform_driver flashlight_platform_driver = {
 static int __init flashlight_init(void)
 {
 	int ret;
-	#ifdef OPLUS_PLATFORM_MT6771
-	struct device_node *node = NULL;
-	#endif /* OPLUS_PLATFORM_MT6771 */
 
 	pr_debug("Init start\n");
 
@@ -2238,14 +2289,6 @@ static int __init flashlight_init(void)
 	register_battery_oc_notify(
 			&pt_oc_callback, BATTERY_OC_PRIO_FLASHLIGHT);
 #endif
-
-	#ifdef OPLUS_PLATFORM_MT6771
-	if (!(is_project(19531) || is_project(19151) || is_project(19350))) {
-		node = of_find_matching_node(node, flashlight_of_match);
-		pin_gpio_strobe = of_get_named_gpio(node, "gpio_strob", 0);
-		pr_debug("pin_gpio_strobe = %d \n",pin_gpio_strobe);
-	}
-	#endif /* OPLUS_PLATFORM_MT6771 */
 
 	pr_debug("Init done\n");
 
