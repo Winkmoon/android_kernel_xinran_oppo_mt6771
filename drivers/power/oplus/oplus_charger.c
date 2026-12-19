@@ -2042,8 +2042,7 @@ static int __ref shortc_thread_main(void *data)
 
 int oplus_chg_init(struct oplus_chg_chip *chip)
 {
-	int rc = 0;
-	char *thread_name = "shortc_thread";
+	int rc = -EPROBE_DEFER;
 
 	struct power_supply *usb_psy;
 	struct power_supply *batt_psy;
@@ -2059,22 +2058,30 @@ int oplus_chg_init(struct oplus_chg_chip *chip)
 	usb_psy = power_supply_get_by_name("usb");
 	if (!usb_psy) {
 		dev_err(chip->dev, "USB psy not found; deferring probe\n");
-		/*return -EPROBE_DEFER;*/
-		goto power_psy_reg_failed;
+		return -EPROBE_DEFER;
 	}
 
-	chip->usb_psy = usb_psy;
 	ac_psy = power_supply_get_by_name("ac");
 	if (!ac_psy) {
 		dev_err(chip->dev, "ac psy not found; deferring probe\n");
-		goto power_psy_reg_failed;
+		goto put_usb;
 	}
-	chip->ac_psy = ac_psy;
 	batt_psy = power_supply_get_by_name("battery");
 	if (!batt_psy) {
 		dev_err(chip->dev, "battery psy not found; deferring probe\n");
-		goto power_psy_reg_failed;
+		goto put_ac;
 	}
+
+	/* Do not publish a charger whose safety worker could not be created. */
+	chip->shortc_thread = kthread_create(shortc_thread_main, chip, "shortc_thread");
+	if (IS_ERR(chip->shortc_thread)) {
+		rc = PTR_ERR(chip->shortc_thread);
+		chip->shortc_thread = NULL;
+		dev_err(chip->dev, "cannot create shortc_thread: %d\n", rc);
+		goto put_batt;
+	}
+	chip->usb_psy = usb_psy;
+	chip->ac_psy = ac_psy;
 	chip->batt_psy = batt_psy;
 
 
@@ -2087,12 +2094,6 @@ int oplus_chg_init(struct oplus_chg_chip *chip)
 	INIT_DELAYED_WORK(&chip->update_work, oplus_chg_update_work);
 	INIT_DELAYED_WORK(&chip->ui_soc_decimal_work, oplus_chg_show_ui_soc_decimal);
 	INIT_DELAYED_WORK(&chip->reset_adapter_work, oplus_chg_reset_adapter_work);
-	chip->shortc_thread = kthread_create(shortc_thread_main, (void *)chip, thread_name);
-	if (!chip->shortc_thread) {
-		chg_err("Can't create shortc_thread\n");
-		rc = -EPROBE_DEFER;
-		goto power_psy_reg_failed;
-	}
 
 #ifdef CONFIG_FB
 	chip->chg_fb_notify.notifier_call = fb_notifier_callback;
@@ -2126,19 +2127,19 @@ int oplus_chg_init(struct oplus_chg_chip *chip)
 	INIT_DELAYED_WORK(&chip->mmi_adapter_in_work, mmi_adapter_in_work_func);
 	chip->shell_themal = thermal_zone_get_zone_by_name("shell_back");
 	if (IS_ERR(chip->shell_themal)) {
-		chg_err("Can't get shell_back\n");
+		dev_info(chip->dev, "shell_back unavailable (%ld), using battery temperature\n",
+			 PTR_ERR(chip->shell_themal));
+		chip->shell_themal = NULL;
 	}
 	charger_xlog_printk(CHG_LOG_CRTI, " end\n");
 	return 0;
 
-power_psy_reg_failed:
-if (chip->ac_psy)
-		power_supply_unregister(chip->ac_psy);
-if (chip->usb_psy)
-		power_supply_unregister(chip->usb_psy);
-if (chip->batt_psy)
-		power_supply_unregister(chip->batt_psy);
-	charger_xlog_printk(CHG_LOG_CRTI, " Failed, rc = %d\n", rc);
+put_batt:
+	power_supply_put(batt_psy);
+put_ac:
+	power_supply_put(ac_psy);
+put_usb:
+	power_supply_put(usb_psy);
 	return rc;
 }
 
@@ -7966,6 +7967,8 @@ int oplus_chg_get_shell_temp(void) {
 	if (!g_charger_chip) {
 		return TEMPERATURE_INVALID;
 	}
+	if (!g_charger_chip->shell_themal)
+		return g_charger_chip->shell_temp;
 
 	rc = thermal_zone_get_temp(g_charger_chip->shell_themal, &temp_val);
 	if (rc) {
@@ -8494,4 +8497,3 @@ int oplus_chg_match_temp_for_chging(void)
 
 	return chging_temp;
 }
-

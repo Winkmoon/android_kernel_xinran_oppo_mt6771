@@ -1110,6 +1110,8 @@ static int mt_usb_get_property(struct power_supply *psy,
 				val->intval = -ENODATA;
 			break;
 		case POWER_SUPPLY_PROP_FAST_CHG_TYPE:
+			if (!g_oplus_chip)
+				return -ENODATA;
 			if(((oplus_vooc_get_fastchg_started() == true) ||
 				(oplus_vooc_get_fastchg_dummy_started() == true) || (oplus_chg_show_vooc_logo_ornot() == true))&&
 				(g_oplus_chip->vbatt_num == 1)&&(oplus_vooc_get_fast_chg_type() == FASTCHG_CHARGER_TYPE_UNKOWN)){
@@ -1151,26 +1153,34 @@ static int battery_set_property(struct power_supply *psy,
 static int battery_get_property(struct power_supply *psy,
 	enum power_supply_property psp, union power_supply_propval *val)
 {
+	int float_mv;
+
+	if (!g_oplus_chip)
+		return -ENODATA;
 
 	switch (psp) {
 	case POWER_SUPPLY_PROP_CAPACITY_LEVEL:
 		val->intval = POWER_SUPPLY_CAPACITY_LEVEL_NORMAL;
-		if (g_oplus_chip && (g_oplus_chip->ui_soc == 0)) {
+		if (g_oplus_chip->ui_soc == 0) {
 			val->intval = POWER_SUPPLY_CAPACITY_LEVEL_CRITICAL;
 			chg_err("bat pro POWER_SUPPLY_CAPACITY_LEVEL_CRITICAL, should shutdown!!!\n");
 		}
 		break;
 	case POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN:
-		if (g_oplus_chip) {
-			val->intval = g_oplus_chip->batt_fcc * 1000;
-		}
+		val->intval = g_oplus_chip->batt_fcc * 1000;
+		break;
+	case POWER_SUPPLY_PROP_VOLTAGE_MAX:
+		/* The charging monitor compares the per-cell set point in uV. */
+		float_mv = READ_ONCE(g_oplus_chip->limits.vfloat_sw_set);
+		if (float_mv <= 0)
+			return -ENODATA;
+		val->intval = float_mv * 1000;
 		break;
 	case POWER_SUPPLY_PROP_TIME_TO_FULL_NOW:
 		val->intval = 0;
 		break;
 	default:
-		(void)(oplus_battery_get_property(psy, psp, val));
-		break;
+		return oplus_battery_get_property(psy, psp, val);
 	}
 
 	return 0;
@@ -1227,9 +1237,10 @@ static enum power_supply_property battery_properties[] = {
         POWER_SUPPLY_PROP_BATTERY_NOTIFY_CODE,
         POWER_SUPPLY_PROP_COOL_DOWN,
 
-#ifdef VENDOR_EDIT
-/* Yichun.Chen  PSW.BSP.CHG  2019-05-14  for soc node */
+#ifdef CONFIG_OPLUS_CHIP_SOC_NODE
 	POWER_SUPPLY_PROP_CHIP_SOC,
+#endif
+#ifdef CONFIG_OPLUS_SMOOTH_SOC
 	POWER_SUPPLY_PROP_SMOOTH_SOC,
 #endif
 
@@ -1298,7 +1309,7 @@ static int oplus_power_supply_init(struct oplus_chg_chip *chip)
     mt_chg->battery_psd.num_properties = ARRAY_SIZE(battery_properties);
     mt_chg->battery_psd.get_property = battery_get_property;
     mt_chg->battery_psd.set_property = battery_set_property;
-    mt_chg->battery_psd.property_is_writeable = battery_prop_is_writeable,
+    mt_chg->battery_psd.property_is_writeable = battery_prop_is_writeable;
 
 
     mt_chg->ac_psy = power_supply_register(mt_chg->dev, &mt_chg->ac_psd,
@@ -1306,8 +1317,7 @@ static int oplus_power_supply_init(struct oplus_chg_chip *chip)
     if (IS_ERR(mt_chg->ac_psy)) {
         dev_err(mt_chg->dev, "Failed to register power supply: %ld\n",
             PTR_ERR(mt_chg->ac_psy));
-        ret = PTR_ERR(mt_chg->ac_psy);
-        goto err_ac_psy;
+        return PTR_ERR(mt_chg->ac_psy);
     }
     mt_chg->usb_psy = power_supply_register(mt_chg->dev, &mt_chg->usb_psd,
         &mt_chg->usb_cfg);
@@ -1328,12 +1338,10 @@ static int oplus_power_supply_init(struct oplus_chg_chip *chip)
     pr_info("%s\n", __func__);
     return 0;
 
+err_battery_psy:
+    power_supply_unregister(mt_chg->usb_psy);
 err_usb_psy:
     power_supply_unregister(mt_chg->ac_psy);
-err_ac_psy:
-    power_supply_unregister(mt_chg->usb_psy);
-err_battery_psy:
-    power_supply_unregister(mt_chg->batt_psy);
 
     return ret;
 }
@@ -1473,9 +1481,9 @@ static int oplus_charger_probe(struct platform_device *pdev)
         }
         oplus_chip->dev = &pdev->dev;
 
-        ret = oplus_power_supply_init(oplus_chip);
-
         ret = oplus_chg_parse_svooc_dt(oplus_chip);
+        if (ret)
+            return ret;
         if (oplus_chip->vbatt_num == 1) {
             if (oplus_gauge_check_chip_is_null()) {
                 chg_err("gauge chip null, will do after bettery init.\n");
@@ -1511,10 +1519,12 @@ static int oplus_charger_probe(struct platform_device *pdev)
             }
             //oplus_chip->chg_ops = (oplus_get_chg_ops());
         }
-        printk("oplus_charger_probe end %p, prev %p, next %p\n",
-               &oplus_chip->batt_psy->dev.power.wakeup->entry,
-               oplus_chip->batt_psy->dev.power.wakeup->entry.prev,
-               oplus_chip->batt_psy->dev.power.wakeup->entry.next);
+        /* Do not publish supplies until all deferred probes have passed. */
+        if (!oplus_chip->chg_ops || !oplus_chip->chg_ops->hardware_init)
+            return -ENODEV;
+        ret = oplus_power_supply_init(oplus_chip);
+        if (ret)
+            return ret;
 
         g_oplus_chip = oplus_chip;
         oplus_chip->chg_ops->hardware_init();
@@ -1529,7 +1539,14 @@ static int oplus_charger_probe(struct platform_device *pdev)
         if (oplus_which_charger_ic() == 2) {//for bq25601d
 		oplus_chg_parse_charger_dt_2nd_override(oplus_chip);
         }
-        oplus_chg_init(oplus_chip);
+        ret = oplus_chg_init(oplus_chip);
+        if (ret) {
+            g_oplus_chip = NULL;
+            power_supply_unregister(oplus_chip->batt_psy);
+            power_supply_unregister(oplus_chip->usb_psy);
+            power_supply_unregister(oplus_chip->ac_psy);
+            return ret;
+        }
         platform_set_drvdata(pdev, oplus_chip);
 	    device_init_wakeup(&pdev->dev, 1);
         oplus_chg_wake_update_work();
