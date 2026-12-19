@@ -152,6 +152,8 @@ extern int sdcardfs_interpose(struct dentry *dentry, struct super_block *sb,
 			    struct path *lower_path, userid_t id);
 extern int sdcardfs_on_fscrypt_key_removed(struct notifier_block *nb,
 					   unsigned long action, void *data);
+extern void sdcardfs_mp4_compat(struct file *file, struct file *lower_file,
+				struct dentry *dentry);
 
 /* file private data */
 struct sdcardfs_file_info {
