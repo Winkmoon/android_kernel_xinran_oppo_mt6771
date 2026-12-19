@@ -289,22 +289,37 @@ static int parse_gpio_dts(struct device *dev, struct device_info *dev_info)
 	int i;
 	char tmp[INFO_LEN] = {0};
 	dev_info->p_ctrl = devm_pinctrl_get(dev);
+	if (IS_ERR_OR_NULL(dev_info->p_ctrl))
+		return 0;
+
+	/* The R15 DTBO groups both sub-board pins into one state pair. */
+	if (of_device_is_compatible(dev->of_node, "oppo, device_info") &&
+	    of_property_match_string(dev->of_node, "pinctrl-names",
+				     "hw_sub_id_active") >= 0) {
+		dev_info->active[0] = pinctrl_lookup_state(dev_info->p_ctrl,
+							 "hw_sub_id_active");
+		dev_info->sleep[0] = pinctrl_lookup_state(dev_info->p_ctrl,
+							"hw_sub_id_sleep");
+		if (IS_ERR_OR_NULL(dev_info->active[0]) ||
+		    IS_ERR_OR_NULL(dev_info->sleep[0])) {
+			dev_err(dev, "incomplete sub-board pinctrl states\n");
+			dev_info->active[0] = NULL;
+			dev_info->sleep[0] = NULL;
+		}
+		return 0;
+	}
 
 	for (i = 0; i < BOARD_GPIO_SUPPORT; i++) {
-		if (!IS_ERR_OR_NULL(dev_info->p_ctrl)) {
-			snprintf(tmp, INFO_LEN, "aboard_gpio%d_active", i);
-			dev_info->active[i] = pinctrl_lookup_state(dev_info->p_ctrl, tmp);
-			if (IS_ERR_OR_NULL(dev_info->active[i])) {
-				 dev_msg("Failed to get active[%d], check dts\n", i);
-				 continue;
-			}
-			snprintf(tmp, INFO_LEN, "aboard_gpio%d_sleep", i);
-			dev_info->sleep[i] = pinctrl_lookup_state(dev_info->p_ctrl, tmp);
-			if (IS_ERR_OR_NULL(dev_info->active[i])) {
-				 dev_msg("Failed to get sleep[%d], check dts\n", i);
-				 continue;
-			}
+		snprintf(tmp, INFO_LEN, "aboard_gpio%d_active", i);
+		dev_info->active[i] = pinctrl_lookup_state(dev_info->p_ctrl, tmp);
+		if (IS_ERR_OR_NULL(dev_info->active[i])) {
+			dev_msg("Failed to get active[%d], check dts\n", i);
+			continue;
 		}
+		snprintf(tmp, INFO_LEN, "aboard_gpio%d_sleep", i);
+		dev_info->sleep[i] = pinctrl_lookup_state(dev_info->p_ctrl, tmp);
+		if (IS_ERR_OR_NULL(dev_info->sleep[i]))
+			dev_msg("Failed to get sleep[%d], check dts\n", i);
 	}
 
 	return 0;
@@ -657,19 +672,6 @@ static int main_hwid_init(struct device_info *const device_info)
 		}
 	}
 
-	device_info->main_hw_id7 = of_get_named_gpio(np, "aboard-gpio4", 0);
-	if (device_info->main_hw_id7 < 0 ) {
-		dev_msg("main_hw_id7 not specified\n");
-		//ret = -1;
-		//goto err;
-	} else {
-		ret = gpio_request(device_info->main_hw_id7, "main_hw_id7");
-		if (ret) {
-			dev_msg("unable to request hwid6 gpio [%d]\n", device_info->main_hw_id7);
-			//goto err;
-		}
-	}
-
 	if (IS_ERR_OR_NULL(device_info->p_ctrl)) {
 		dev_msg("main hwid pinctrl null first\n");
 		device_info->p_ctrl = devm_pinctrl_get(device_info->dev);
@@ -702,13 +704,27 @@ static int main_hwid_init(struct device_info *const device_info)
 		 pinctrl_select_state(device_info->p_ctrl,device_info->hw_main_id6_active);
 	}
 
-	device_info->hw_main_id7_active = pinctrl_lookup_state(device_info->p_ctrl, "aboard_gpio4_active");
-	if (IS_ERR_OR_NULL(device_info->hw_main_id7_active)) {
-		dev_msg("Failed to get hw_main_id7_active\n");
-		//ret = -1;
-		//goto err;
-	} else {
-		pinctrl_select_state(device_info->p_ctrl, device_info->hw_main_id7_active);
+	/* Only some boards have a third ID pin. Absence is not a low bit. */
+	main_hwid7_val = -1;
+	device_info->main_hw_id7 = of_get_named_gpio(np, "aboard-gpio4", 0);
+	if (gpio_is_valid(device_info->main_hw_id7)) {
+		ret = devm_gpio_request(device_info->dev, device_info->main_hw_id7,
+					"main_hw_id7");
+		if (ret) {
+			dev_err(device_info->dev, "cannot request ID7: %d\n", ret);
+		} else {
+			device_info->hw_main_id7_active = pinctrl_lookup_state(
+				device_info->p_ctrl, "aboard_gpio4_active");
+			if (IS_ERR_OR_NULL(device_info->hw_main_id7_active))
+				ret = -EINVAL;
+			else
+				ret = pinctrl_select_state(device_info->p_ctrl,
+					device_info->hw_main_id7_active);
+			if (ret)
+				dev_err(device_info->dev, "cannot configure ID7: %d\n", ret);
+		}
+	} else if (device_info->main_hw_id7 != -ENOENT) {
+		dev_err(device_info->dev, "invalid ID7: %d\n", device_info->main_hw_id7);
 	}
 
 	mdelay(5);
@@ -717,7 +733,8 @@ static int main_hwid_init(struct device_info *const device_info)
         main_hwid5_val = 0;
     }
 	main_hwid6_val = gpio_get_value(device_info->main_hw_id6);
-	main_hwid7_val = gpio_get_value(device_info->main_hw_id7);
+	if (!ret && gpio_is_valid(device_info->main_hw_id7))
+		main_hwid7_val = gpio_get_value(device_info->main_hw_id7);
 	printk(KERN_ERR "hw_id5[%d]: %d, hw_id6[%d]: %d, hw_id7[%d]: %d\n",
 		device_info->main_hw_id5, main_hwid5_val,
 		device_info->main_hw_id6, main_hwid6_val,
