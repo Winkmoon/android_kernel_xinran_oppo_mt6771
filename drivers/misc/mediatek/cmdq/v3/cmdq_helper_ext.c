@@ -11,6 +11,7 @@
 #include <linux/dmapool.h>
 #include <linux/uaccess.h>
 #include <linux/notifier.h>
+#include <linux/of.h>
 #ifdef CMDQ_IRQ_DUMP_SUPPORT
 #include <linux/irqchip/mtk-gic-extend.h>
 #endif
@@ -5426,6 +5427,8 @@ void cmdq_core_dump_active(void)
 s32 cmdq_helper_mbox_register(struct device *dev)
 {
 	u32 i;
+	u32 limit = ARRAY_SIZE(cmdq_clients);
+	int count;
 	s32 chan_id;
 	struct cmdq_client *clt;
 
@@ -5443,8 +5446,17 @@ s32 cmdq_helper_mbox_register(struct device *dev)
 	CMDQ_LOG("sec thread index %u to %u\n", sec_thread[0], sec_thread[1]);
 #endif
 
-	/* for display we start from thread 0 */
-	for (i = 0; i < CMDQ_MAX_THREAD_COUNT; i++) {
+	/* Mailbox indices enumerate DT entries, not hardware thread IDs.
+	 * MT6771 has 16 entries; other SoCs can have sparse thread IDs.
+	 */
+	count = of_count_phandle_with_args(dev->of_node, "mboxes", "#mbox-cells");
+	if (count > 0 && count <= CMDQ_MAX_THREAD_COUNT)
+		limit = count;
+	else
+		dev_err(dev, "invalid mboxes count %d, probing up to %u\n",
+			count, limit);
+
+	for (i = 0; i < limit; i++) {
 		clt = cmdq_mbox_create(dev, i);
 		if (!clt || IS_ERR(clt)) {
 			CMDQ_LOG("register mbox stop:0x%p idx:%u\n", clt, i);
@@ -5461,8 +5473,9 @@ s32 cmdq_helper_mbox_register(struct device *dev)
 		chan_id = cmdq_mbox_chan_id(clt->chan);
 #endif
 
-		if (chan_id < 0 || cmdq_clients[chan_id]) {
-			CMDQ_ERR("channel and client duplicate:%d\n", chan_id);
+		if (chan_id < 0 || chan_id >= CMDQ_MAX_THREAD_COUNT ||
+		    cmdq_clients[chan_id]) {
+			CMDQ_ERR("invalid or duplicate channel:%d\n", chan_id);
 			cmdq_mbox_destroy(clt);
 			continue;
 		}
