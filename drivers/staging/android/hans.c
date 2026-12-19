@@ -17,143 +17,131 @@
 #include <linux/module.h>
 #include <linux/netlink.h>
 #include <linux/skbuff.h>
+#include <net/netlink.h>
 #include <net/sock.h>
 #include <linux/hans.h>
 
 #define NETLINK_PORT_HANS        (0x15356)
 
-static struct sock *sock_handle = NULL;
-static atomic_t hans_deamon_port;
+/* Publish the port and wire format together, including across daemon restarts. */
+#define HANS_PEER_PACT00 BIT_ULL(32)
+static atomic64_t hans_peer = ATOMIC64_INIT(0);
+static struct sock *sock_handle;
 
-/*
- * netlink report function to tell HANS native deamon unfreeze process info
- * if the parameters is empty, fill it with (pid/uid with -1)
- */
-int hans_report(enum message_type type, int caller_pid, int caller_uid, int target_pid, int target_uid, const char *rpc_name, int code)
+static int hans_send(u64 peer, enum message_type type, int caller_pid,
+		     int caller_uid, int target_pid, int target_uid,
+		     const char *rpc_name, int code)
 {
-	int len = 0;
-	int ret = 0;
-	struct hans_message *data = NULL;
-	struct sk_buff *skb = NULL;
-	struct nlmsghdr *nlh = NULL;
+	bool pact00 = peer & HANS_PEER_PACT00;
+	u32 port = lower_32_bits(peer);
+	struct hans_message *data;
+	struct sk_buff *skb;
+	struct nlmsghdr *nlh;
+	int ret;
 
-	if (atomic_read(&hans_deamon_port) == -1) {
-		pr_err("%s: hans_deamon_port invalid!\n", __func__);
-                return HANS_ERROR;
-	}
-
-	if (sock_handle == NULL) {
-		pr_err("%s: sock_handle invalid!\n", __func__);
-                return HANS_ERROR;
-	}
-
-	if (type >= TYPE_MAX) {
-		pr_err("%s: type = %d invalid!\n", __func__, type);
+	if (!port || !sock_handle || (unsigned int)type >= TYPE_MAX)
 		return HANS_ERROR;
-	}
 
-	len = sizeof(struct hans_message);
-	skb = nlmsg_new(len, GFP_ATOMIC);
-	if (skb == NULL) {
-		pr_err("%s: type =%d, nlmsg_new failed!\n", __func__, type);
+	/* Never send CPUCTL events as a spurious PACT00 handshake. */
+	if (pact00 && type > PKG && type != LOOP_BACK)
 		return HANS_ERROR;
-	}
 
-	nlh = nlmsg_put(skb, 0, 0, 0, len, 0);
-	if (nlh == NULL) {
-		pr_err("%s: type =%d, nlmsg_put failed!\n", __func__, type);
+	skb = nlmsg_new(sizeof(*data), GFP_ATOMIC);
+	if (!skb)
+		return HANS_ERROR;
+
+	nlh = nlmsg_put(skb, 0, 0, 0, sizeof(*data), 0);
+	if (!nlh) {
 		kfree_skb(skb);
 		return HANS_ERROR;
 	}
 
 	data = nlmsg_data(nlh);
-	if(data == NULL) {
-		pr_err("%s: type =%d, nlmsg_data failed!\n", __func__, type);
-		return HANS_ERROR;
-	}
-	data->type = type;
+	data->type = pact00 && type == LOOP_BACK ? HANS_PACT00_LOOP_BACK : type;
 	data->port = NETLINK_PORT_HANS;
-	data->caller_pid = caller_pid;
-	data->caller_uid = caller_uid;
-	data->target_pid = target_pid;
-	data->target_uid = target_uid;
-	data->pkg_cmd = -1; /*invalid package cmd*/
-	data->code = code;
-	strlcpy(data->rpc_name, rpc_name, INTERFACETOKEN_BUFF_SIZE);
+	if (pact00) {
+		data->pact00.caller_pid = caller_pid;
+		data->pact00.target_uid = target_uid;
+		data->pact00.pkg_cmd = -1;
+		data->pact00.code = code;
+		strscpy_pad(data->pact00.rpc_name, rpc_name,
+			    sizeof(data->pact00.rpc_name));
+	} else {
+		data->cpuctl.caller_uid = caller_uid;
+		data->cpuctl.caller_pid = caller_pid;
+		data->cpuctl.target_pid = target_pid;
+		data->cpuctl.target_uid = target_uid;
+		data->cpuctl.pkg_cmd = -1;
+		data->cpuctl.code = code;
+		strscpy_pad(data->cpuctl.rpc_name, rpc_name,
+			    sizeof(data->cpuctl.rpc_name));
+	}
 	nlmsg_end(skb, nlh);
 
-	if ((ret = nlmsg_unicast(sock_handle, skb, (u32)atomic_read(&hans_deamon_port))) < 0) {
-		pr_err("%s: nlmsg_unicast failed! err = %d\n", __func__ , ret);
+	ret = nlmsg_unicast(sock_handle, skb, port);
+	if (ret < 0) {
+		pr_err_ratelimited("hans: unicast failed: %d\n", ret);
 		return HANS_ERROR;
 	}
 
 	return HANS_NOERROR;
 }
 
-/*HANS kernel module handle the message from HANS native deamon*/
+int hans_report(enum message_type type, int caller_pid, int caller_uid,
+		int target_pid, int target_uid, const char *rpc_name, int code)
+{
+	return hans_send(atomic64_read(&hans_peer), type, caller_pid, caller_uid,
+			 target_pid, target_uid, rpc_name, code);
+}
+
 static void hans_handler(struct sk_buff *skb)
 {
-	struct hans_message *data = NULL;
-	struct nlmsghdr *nlh = NULL;
-	unsigned int len  = 0;
-	int uid = -1;
+	const struct hans_message *data;
+	const struct nlmsghdr *nlh;
+	int target_uid, pkg_cmd;
+	bool pact00;
+	u64 peer;
 
-	if (!skb) {
-		pr_err("%s: recv skb NULL!\n", __func__);
+	if (!skb || NETLINK_CREDS(skb)->uid.val != HANS_SYSTEM_UID)
+		return;
+
+	nlh = nlmsg_hdr(skb);
+	if (!nlmsg_ok(nlh, skb->len) || nlmsg_len(nlh) < sizeof(*data))
+		return;
+
+	data = nlmsg_data(nlh);
+	if (data->port <= 0 || data->port != NETLINK_CB(skb).portid)
+		return;
+
+	if (data->type == HANS_PACT00_LOOP_BACK || data->type == LOOP_BACK) {
+		pact00 = data->type == HANS_PACT00_LOOP_BACK;
+		peer = data->port | (pact00 ? HANS_PEER_PACT00 : 0);
+		atomic64_set(&hans_peer, peer);
+		if (hans_send(peer, LOOP_BACK, -1, -1, -1, -1, "loop back",
+			      pact00 ? -1 : CPUCTL_VERSION) != HANS_NOERROR) {
+			atomic64_cmpxchg(&hans_peer, peer, 0);
+			return;
+		}
+		pr_info("hans: LOOP_BACK type=%d port=%d\n", data->type, data->port);
 		return;
 	}
 
-	/*safety check*/
-	uid = (*NETLINK_CREDS(skb)).uid.val;
-	/*only allow native deamon talk with HANS kernel.*/
-	if (uid != 1000) {
-		pr_err("%s: uid: %d, permission denied\n", __func__, uid);
+	peer = atomic64_read(&hans_peer);
+	if (lower_32_bits(peer) != data->port)
 		return;
-	}
 
-	if (skb->len >= NLMSG_SPACE(0)) {
-		nlh = nlmsg_hdr(skb);
-		len = NLMSG_PAYLOAD(nlh, 0);
-		data = (struct hans_message *)NLMSG_DATA(nlh);
-
-		if (len < sizeof(struct hans_message)) {
-			pr_err("%s: hans_message len check faied! len = %d  min_expected_len = %lu!\n", __func__, len, sizeof(struct hans_message));
-			return;
-		}
-
-		if (data->port < 0) {
-			pr_err("%s: portid = %d invalid!\n", __func__, data->port);
-			return;
-		}
-		if (data->type >= TYPE_MAX) {
-			pr_err("%s: type = %d invalid!\n", __func__, data->type);
-			return;
-		}
-		if (atomic_read(&hans_deamon_port) == -1 && data->type != LOOP_BACK) {
-			pr_err("%s: handshake not setup, type = %d!\n", __func__, data->type);
-                        return;
-		}
-
-		switch (data->type) {
-		case LOOP_BACK:  /*Loop back message, only for native deamon and kernel handshake*/
-			atomic_set(&hans_deamon_port, data->port);
-			hans_report(LOOP_BACK, -1, -1, -1, -1, "loop back", CPUCTL_VERSION);
-			printk(KERN_ERR "%s: --> LOOP_BACK, port = %d\n", __func__, data->port);
-			break;
-		case PKG:
-			printk(KERN_ERR "%s: --> PKG, uid = %d, pkg_cmd = %d\n", __func__, data->target_uid, data->pkg_cmd);
-			hans_network_cmd_parse(data->target_uid, data->pkg_cmd);
-			break;
-		case FROZEN_TRANS:
-		case CPUCTL_TRANS:
-			printk(KERN_ERR "%s: --> FROZEN_TRANS, uid = %d\n", __func__, data->target_uid);
-			hans_check_frozen_transcation(data->target_uid, data->type);
-			break;
-
-		default:
-			pr_err("%s: hans_messag type invalid %d\n", __func__, data->type);
-			break;
-		}
+	pact00 = peer & HANS_PEER_PACT00;
+	target_uid = pact00 ? data->pact00.target_uid : data->cpuctl.target_uid;
+	pkg_cmd = pact00 ? data->pact00.pkg_cmd : data->cpuctl.pkg_cmd;
+	switch (data->type) {
+	case PKG:
+		hans_network_cmd_parse(target_uid, pkg_cmd);
+		break;
+	case FROZEN_TRANS:
+	case CPUCTL_TRANS:
+		if (!pact00 || data->type == FROZEN_TRANS)
+			hans_check_frozen_transcation(target_uid, data->type);
+		break;
 	}
 }
 
@@ -163,18 +151,21 @@ static int __init hans_core_init(void)
 		.input = hans_handler,
 	};
 
-	atomic_set(&hans_deamon_port, -1);
+	BUILD_BUG_ON(NLMSG_LENGTH(sizeof(struct hans_message)) != 140);
+	BUILD_BUG_ON(offsetof(struct hans_message, pact00.rpc_name) != 24);
+	BUILD_BUG_ON(offsetof(struct hans_message, cpuctl.rpc_name) != 32);
 
-        sock_handle = netlink_kernel_create(&init_net, NETLINK_OPPO_HANS, &cfg);
-	if (sock_handle == NULL) {
+	sock_handle = netlink_kernel_create(&init_net, NETLINK_OPPO_HANS, &cfg);
+	if (!sock_handle) {
 		pr_err("%s: create netlink socket failed!\n", __func__);
 		return HANS_ERROR;
 	}
 
 	if (hans_netfilter_init() == HANS_ERROR) {
 		pr_err("%s: netfilter init failed!\n", __func__);
-		netlink_kernel_release(sock_handle);  /*release socket*/
-                return HANS_ERROR;
+		netlink_kernel_release(sock_handle);
+		sock_handle = NULL;
+		return HANS_ERROR;
 	}
 
 	printk(KERN_INFO "%s: -\n", __func__);

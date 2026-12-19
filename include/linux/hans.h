@@ -24,40 +24,38 @@
 #define HANS_ERROR               (-1)
 #define MIN_USERAPP_UID (10000)
 #define HANS_SYSTEM_UID (1000)
-/*
- * PACT00 userspace ABI: the stock /system/bin/hans builds a netlink message
- * of exactly 140 bytes:
- *   nlmsghdr (16) + 8 * int (32) + rpc_name (92) = 140
- * Keep this in sync with the device daemon, otherwise hans_handler() rejects
- * the LOOP_BACK handshake on the length check and hans_deamon_port stays -1,
- * which makes system_server die with a SecurityException from
- * ColorHansManager$HansNativeService.
- */
 #define INTERFACETOKEN_BUFF_SIZE (92)
 #define PARCEL_OFFSET (16) /*sync with the writeInterfaceToken*/
 #define CPUCTL_VERSION (2)
 
-/* hans_message for comunication with HANS native deamon
- * type: async binder/sync binder/signal/pkg/loopback
- *      Only loop back type is duplex (native deamon <---> kernel) for handshake
- * port: native deamon pid
- * caller_pid: binder, caller -> unfreeze (target) UID
- * target_uid: UID want to be unfrozen
- * pkg_cmd: Add/Remove monitored UID
+/*
+ * PACT00 (ColorOS 7.1) and the CPUCTL variant both use 124-byte payloads.
+ * Only the handshake distinguishes them. Type 5 is a handshake from PACT00,
+ * but a kernel-to-daemon SYNC_BINDER_CPUCTL event in the newer protocol.
  */
+#define HANS_PACT00_LOOP_BACK 5
+
 struct hans_message {
-        int type;
-        int port;  /*pid*/
-
-	int caller_uid;  /*caller -> unfreeze UID*/
-	int caller_pid;  /*caller -> unfreeze UID*/
-	int target_pid;  /*unfreeze UID, pkg add/remove UID*/
-	int target_uid;  /*unfreeze UID, pkg add/remove UID*/
-
-        int pkg_cmd;     /*Add/remove monitored uid*/
-
-        int code;
-        char rpc_name[INTERFACETOKEN_BUFF_SIZE];
+	int type;
+	int port;
+	union {
+		struct {
+			int caller_pid;
+			int target_uid;
+			int pkg_cmd;
+			int code;
+			char rpc_name[100];
+		} pact00;
+		struct {
+			int caller_uid;
+			int caller_pid;
+			int target_pid;
+			int target_uid;
+			int pkg_cmd;
+			int code;
+			char rpc_name[INTERFACETOKEN_BUFF_SIZE];
+		} cpuctl;
+	};
 };
 
 /*hans message type definition*/
