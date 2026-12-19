@@ -227,7 +227,6 @@ jobs:
           # KernelSU
           #
           CONFIG_KSU=y
-          CONFIG_KSU_TOOLKIT_SUPPORT=y
           CONFIG_KSU_FULL_NAME_FORMAT="%TAG_NAME%-%COMMIT_SHA%@Xinran"
           CONFIG_KSU_MULTI_MANAGER_SUPPORT=y
           CONFIG_KSU_SUSFS=y
