@@ -472,7 +472,6 @@ struct sock {
 				sk_no_check_tx : 1,
 				sk_no_check_rx : 1,
 				sk_userlocks : 4;
-	u8			sk_pacing_shift;
 	u16			sk_type;
 	u16			sk_protocol;
 #define SK_PROTOCOL_MAX U8_MAX
