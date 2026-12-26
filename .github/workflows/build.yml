@@ -74,8 +74,8 @@ jobs:
           SOURCE_BRANCH: ${{ steps.target.outputs.branch }}
         run: |
           set -euo pipefail
-          # 5.10bpf 分支使用单独适配的补丁，其它分支沿用 4.14 补丁。
-          if [[ "$SOURCE_BRANCH" == "5.10bpf" ]]; then
+          # 5.10bpf 和 r15-5.10bpf 共用 5.10bpf 补丁，其它分支沿用 4.14 补丁。
+          if [[ "$SOURCE_BRANCH" == "5.10bpf" || "$SOURCE_BRANCH" == "r15-5.10bpf" ]]; then
             printf 'dir=bakasu/5.10bpf\nsusfs=susfs_patch_to_5.10bpf.patch\nfix=inline-hook-5.10bpf-fix.patch\n' >> "$GITHUB_OUTPUT"
           else
             printf 'dir=bakasu/4.14\nsusfs=susfs_patch_to_4.14.patch\nfix=inline-hook-4.14-fix.patch\n' >> "$GITHUB_OUTPUT"
